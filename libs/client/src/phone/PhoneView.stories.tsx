@@ -978,6 +978,7 @@ export const NextModel = meta.story({
     });
     await userEvent.type(canvas.getByLabelText("Message"), "Add a legend");
     const label = await canvas.findByText("Fern 2.1 Long Context Research Preview Extended");
+    await expect(canvasElement.querySelector(".phone-model .agent-icon")).toBeVisible();
     await expect(label).toBeVisible();
     await expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
     const level = canvas.getByText("High");

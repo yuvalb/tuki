@@ -1,6 +1,7 @@
 import { sideInputId } from "../app/focusPrompt";
 import { useDraftCheckout } from "./DraftCheckout";
 import { setInstalled, useAgents, useProviderName } from "../agents/agents";
+import { AgentIcon } from "../agents/AgentIcon";
 import { detectedAction, type DetectedAgent, localAgent } from "../platform/agentRegistry";
 import { ModelEffort, ModelPicker, modelSummary, type PickerVisibility } from "./ModelPicker";
 import { PromptReuse, type ReplacePrompt } from "./PromptReuse";
@@ -86,6 +87,7 @@ function PhoneModel({ thread, chat }: { thread: Thread; chat: Conversation }) {
   return (
     <small className="phone-model" title={[name, summary].filter(Boolean).join(" / ")}>
       <label className="phone-model-name">
+        <AgentIcon provider={thread.provider} />
         {host.platform.capabilities.chooseNextModel &&
         selected &&
         thread.sessionId &&

@@ -323,8 +323,12 @@ export const SessionControls = meta.story({
     await expect(canvas.queryByText("Manual")).toBeNull();
     await expect(canvas.queryByRole("button", { name: "Approvals: Manual" })).toBeNull();
     await expect(trigger).toHaveTextContent(/^Meadow 7\.2 High$/);
-    await expect(trigger.querySelector("svg, img, .agent-icon")).toBeNull();
-    await userEvent.click(trigger);
+    const icon = trigger.querySelector("svg.agent-icon")!;
+    await expect(icon).toBeVisible();
+    await expect(icon).toHaveAttribute("aria-hidden", "true");
+    await expect(trigger.querySelectorAll("svg, img")).toHaveLength(1);
+    await expect(trigger.children).toHaveLength(3);
+    await userEvent.click(icon);
     const picker = within(
       await within(document.body).findByRole("dialog", { name: "Select model" }),
     );

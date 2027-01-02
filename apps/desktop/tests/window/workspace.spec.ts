@@ -123,7 +123,7 @@ test("a blank composer stays out of the sidebar and the panel offers keyboard sh
   const picker = button(/^Select model,/);
   await expect(picker).toHaveText("Demo");
   await expect(picker).toHaveAccessibleName("Select model, Claude Code, Demo");
-  await expect(picker.locator("svg, img, .agent-icon")).toHaveCount(0);
+  await expect(picker.locator(".agent-icon")).toBeVisible();
   await prompt().fill("Draft example");
   await expect(rows).toHaveCount(2);
   await button("New thread in workspace").click();

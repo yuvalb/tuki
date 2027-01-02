@@ -89,6 +89,16 @@ test("new local Claude threads request Auto without changing effort or sending",
     .first()
     .click();
   const trigger = page.getByRole("button", { name: /^Select model, Claude Code, Basic/ });
+  await expect(trigger).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(trigger).toHaveCSS("border-width", "0px");
+  await trigger.hover();
+  await trigger.evaluate((button) => Promise.all(button.getAnimations().map((a) => a.finished)));
+  await expect(trigger).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await trigger.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveCSS("outline-style", "solid");
+  await expect(trigger).toHaveCSS("outline-width", "2px");
   await trigger.press("Enter");
   const access = page.getByRole("combobox", { name: "Access", exact: true });
   await expect(access).toHaveValue("auto");
@@ -96,7 +106,10 @@ test("new local Claude threads request Auto without changing effort or sending",
   await page.keyboard.press("Escape");
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeFocused();
   await expect(trigger).toHaveText("Basic");
-  await expect(trigger.locator("img,svg,.agent-icon")).toHaveCount(0);
+  await expect(trigger.locator(".agent-icon")).toBeVisible();
+  await trigger.press("Space");
+  await expect(access).toHaveValue("auto");
+  await page.keyboard.press("Escape");
   const trace = (await readFile(join(workspace.dir, "requests.jsonl"), "utf8"))
     .trim()
     .split("\n")
@@ -772,7 +785,9 @@ for (const version of ["v1", "v2"]) {
         await picker(viewer).evaluate((button) =>
           button.addEventListener("click", () => performance.mark("open-picker"), { once: true }),
         );
-        await picker(viewer).click();
+        await picker(viewer)
+          .locator(viewer === desktop ? ".agent-icon" : ".model-effort")
+          .click();
         const menu = viewer.getByRole("dialog", { name: "Select model" });
         const models = menu.getByRole("listbox");
         await expect(menu).toBeInViewport({ ratio: 1 });
@@ -792,7 +807,8 @@ for (const version of ["v1", "v2"]) {
         const choices = modelChoices(viewer);
         await filter(viewer);
         await expect(choices.locator(".agent-icon")).toHaveCount(4);
-        await expect(picker(viewer).locator(".agent-icon, svg, img")).toHaveCount(0);
+        await expect(picker(viewer).locator(".agent-icon")).toBeVisible();
+        await expect(picker(viewer)).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
         try {
           await expect(choices).toHaveText(["Basic", "Plus", "Meadow 7.2", "Iris 5.6"]);
         } finally {

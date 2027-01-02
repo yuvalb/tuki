@@ -11,6 +11,7 @@ import {
 import { ModelMenu, ModelMenuContent, providerKey, remembered } from "./ModelMenu";
 import { preparing } from "../model/state";
 import { useAgents } from "../agents/agents";
+import { AgentIcon } from "../agents/AgentIcon";
 import { useChats, useFolder } from "./state";
 import type { Thread } from "./history";
 import { busy, type Conversation, useChatActions } from "./store";
@@ -243,6 +244,7 @@ export function ModelPicker({
           .join(" / ")}
         disabled={applying || (busy(chat) && !working && !preparing(chat))}
       >
+        <AgentIcon provider={provider} />
         <span className="model-label">{current || "Select model"}</span>
         {current && level && <ModelEffort level={level} />}
       </Popover.Trigger>

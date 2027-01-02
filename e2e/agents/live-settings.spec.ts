@@ -217,7 +217,8 @@ for (const version of ["v1", "v2"]) {
       for (const viewer of [page, observer]) {
         await expect(mode(viewer).locator("option:checked")).toHaveText("Full access");
         await expect(picker(viewer)).toHaveAccessibleName(/Full access$/);
-        await expect(picker(viewer).locator("svg,img,.agent-icon")).toHaveCount(0);
+        await expect(picker(viewer).locator(".agent-icon")).toBeVisible();
+        await expect(picker(viewer)).toHaveText("Basic");
         await expect(mode(viewer)).toHaveClass(/full-access/);
       }
       await mode(page).selectOption({ label: "Plan" });

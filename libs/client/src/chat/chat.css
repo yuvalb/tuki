@@ -1709,20 +1709,22 @@ details.queued pre {
   color: var(--fg);
   font-size: 13px;
   font-weight: 550;
+}
+.prefs .text-action.provider {
   border-radius: 9px;
   background: var(--raised);
   border: 1px solid var(--panel-line);
 }
-.compose-tools .text-action.provider {
-  background: transparent;
-  border: 0;
-}
-.compose-tools .provider:focus-visible {
-  outline: 2px solid var(--accent);
-}
-.text-action.provider:hover:enabled,
-.text-action.provider[data-state="open"] {
+.prefs .text-action.provider:hover:enabled,
+.prefs .text-action.provider[data-state="open"] {
   background: var(--line);
+}
+.text-action[data-model-trigger]:hover:enabled {
+  background: transparent;
+  color: color-mix(in srgb, var(--accent) 30%, var(--fg));
+}
+[data-model-trigger]:focus-visible {
+  outline: 2px solid var(--accent);
 }
 .provider .model-chevron {
   width: 14px;
@@ -1736,7 +1738,9 @@ details.queued pre {
     transition: transform 150ms ease;
   }
 }
-.model-picker .agent-icon {
+.model-picker .agent-icon,
+[data-model-trigger] .agent-icon,
+.phone-model-name .agent-icon {
   width: 13px;
   height: 13px;
 }
