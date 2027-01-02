@@ -27,6 +27,13 @@ impl Hub {
         let mut shutdown = self.app.shutdown.clone();
         tokio::spawn(async move {
             let mut interval = Duration::from_secs(5);
+            // The restart test restores a watch before each scripted poll.
+            #[cfg(debug_assertions)]
+            if std::env::var_os("TUKI_TEST_GH_COMMAND").is_some()
+                && std::env::var("TUKI_TEST_GH_POLL_ON_START").as_deref() == Ok("1")
+            {
+                interval = Duration::ZERO;
+            }
             loop {
                 tokio::select! {
                     _=shutdown.wait_for(|stop|*stop)=>break,

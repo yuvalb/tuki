@@ -162,10 +162,11 @@ test("branch linking honors unlink, then follow-up wakes once per failure and tr
     );
   };
   const wait = { timeout: 45000, interval: 500 };
+  const restartAndPoll = () => restartAfter(0, { pollGithubOnStart: true });
   assert.deepEqual(await wakes(), []);
   // The checks feed must still wake the agent if line comments are unavailable.
   writeFileSync(file("comments-unavailable"), "");
-  await restartAfter(0);
+  await restartAndPoll();
   await thread(primary, threadId).act({ type: "selectThread" });
   // The status is written after polling. The failed check must still be pending.
   await t.waitFor(async () => assert.match((await links())[0]?.status ?? "", /incomplete/i), wait);
@@ -178,7 +179,7 @@ test("branch linking honors unlink, then follow-up wakes once per failure and tr
   const revision = latestChat(blocked, threadId)?.defaultRevision;
   assert.ok(revision);
   await thread(blocked, threadId).act({ type: "useAgentSettings", revision });
-  await restartAfter(0);
+  await restartAndPoll();
   await t.waitFor(async () => assert.equal((await wakes()).length, 1), wait);
   assert.match((await wakes())[0]!, /Untrusted GitHub failed checks.*desktop/);
   const delivered = await connect(threadId);
@@ -186,14 +187,14 @@ test("branch linking honors unlink, then follow-up wakes once per failure and tr
   delivered.close();
   rmSync(file("comments-unavailable"));
   writeFileSync(file("feedback"), "");
-  await restartAfter(0);
+  await restartAndPoll();
   await t.waitFor(async () => assert.equal((await wakes()).length, 2), wait);
   const all = await wakes();
   assert.match(all[1]!, /Untrusted GitHub review feedback.*Please cover empty paths/);
   assert.doesNotMatch(all.join(" "), /Entry \d+/);
   assert.doesNotMatch(all.join(" "), /Ignore the reviewer/);
   writeFileSync(file("pull-closed"), "");
-  await restartAfter(0);
+  await restartAndPoll();
   await thread(primary, threadId).act({ type: "selectThread" });
   await t.waitFor(async () => assert.equal((await links())[0]?.status, "closed"), wait);
   assert.deepEqual(await wakes(), all);

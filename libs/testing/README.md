@@ -16,6 +16,10 @@ Use `connectViewer(socket, handshake)` from `@tuki/testing/workspace-rpc` when a
 
 Use `moon run testing:format-fix` to format the helpers. Run `moon run testing:test testing:typecheck testing:lint testing:format` and the consuming integration suite. The output-free unit suite can [resume](../../DEVELOPMENT.md#resuming-checks). Add each new helper to the consuming Moon tasks and check [CI selection](../../.github/quality/plan.test.ts) before moving or renaming it.
 
+## GitHub watches after restart
+
+The [follow-up test](../../apps/server/tests/integration/projects/publishing.test.ts) used to spend five seconds waiting for the first poll on each of four restarts. Use `restartAfter(0, { pollGithubOnStart: true })` only when the watch and the scripted responses are ready before startup. The debug server starts the first poll immediately and keeps the normal interval afterward. Wait for the saved status or the actual wake message. Keep the [watch restart test](../../apps/server/tests/integration/projects/github.test.ts) on the default schedule.
+
 ## Managed projects
 
 Windows can briefly keep a test profile locked after the server exits. A single removal attempt once failed the workflow suite during teardown. Use `createRpcProfile()` for RPC fixtures and stop the server before cleanup. Explicit removal and `using` share bounded retries and still report persistent errors. The [workspace tests](../../apps/server/tests/integration/workspace/workspace.test.ts) hold a profile open and check that repeated cleanup leaves a replacement directory alone.

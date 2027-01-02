@@ -15,6 +15,7 @@ import { createConnection, createServer } from "node:net";
 import { test, type TestContext } from "node:test";
 import { execFileSync } from "node:child_process";
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempDisposableSync,
@@ -49,11 +50,19 @@ function project(t: TestContext) {
   const git = (...args: string[]) =>
     execFileSync("git", ["-C", root, ...args], { windowsHide: true, encoding: "utf8" }).trim();
   git("init", "-q", "-b", "main");
-  git("config", "user.name", "Test");
-  git("config", "user.email", "test@example.com");
-  git("config", "core.hooksPath", join(dir.path, "disabled"));
-  git("config", "commit.gpgSign", "false");
-  git("config", "core.autocrlf", "false");
+  // Keep Git's generated settings and avoid five extra processes per fresh repository.
+  appendFileSync(
+    join(root, ".git", "config"),
+    `\n[user]
+  name = Test
+  email = test@example.com
+[core]
+  hooksPath = ${JSON.stringify(join(dir.path, "disabled"))}
+  autocrlf = false
+[commit]
+  gpgSign = false
+`,
+  );
   git("commit", "--allow-empty", "-qm", "base");
   return { root, git };
 }
@@ -247,9 +256,12 @@ test("a performance action fences heavy jobs across projects without blocking th
   const first = await open(a.root);
   const second = await open(b.root);
   assert.notEqual(first.scope.threadId, second.scope.threadId);
-  const observer = await connect(second.scope.threadId, true);
+  const [observer, inspected] = await Promise.all([
+    connect(second.scope.threadId, true),
+    first.actions(inspect),
+  ]);
   const jobs = () => observer.views.findLast((v) => v.jobs)?.jobs;
-  const reviewed = await first.actions(trust((await first.actions(inspect)).revision));
+  const reviewed = await first.actions(trust(inspected.revision));
   const check = run(reviewed.revision);
   await first.actions(check);
   await t.waitFor(
