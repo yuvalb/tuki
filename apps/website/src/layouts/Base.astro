@@ -20,7 +20,7 @@ const image = new URL(preview.src, Astro.site);
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content={theme === "#fff8ec" ? "light" : "dark"} />
     <meta name="theme-color" content={theme} />
     <title>{title}</title>
     <meta name="description" content={description} />
@@ -35,7 +35,7 @@ const image = new URL(preview.src, Astro.site);
     <meta property="og:image" content={image} />
     <meta property="og:image:width" content={String(preview.width)} />
     <meta property="og:image:height" content={String(preview.height)} />
-    <meta property="og:image:alt" content="Go ahead, overcommit. Below it, Tuki’s activity board shows which task is blocking the others." />
+    <meta property="og:image:alt" content="Tuki · Be the force multiplier. Compare racing setups with agents in a sample workspace." />
     <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
@@ -55,7 +55,7 @@ const image = new URL(preview.src, Astro.site);
     --ink: #fff8ec;
     --muted: #c3c8d6;
     --lime: #a4f542;
-    --orange: #ff8755;
+    --pink: #ff4274;
     color-scheme: dark;
   }
   * {
@@ -92,7 +92,7 @@ const image = new URL(preview.src, Astro.site);
   a:hover {
     text-decoration-thickness: 2px;
   }
-  a:focus-visible {
+  :is(a,button,summary):focus-visible {
     outline: 2px solid currentColor;
     outline-offset: 3px;
     border-radius: 4px;

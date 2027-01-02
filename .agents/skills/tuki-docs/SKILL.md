@@ -72,19 +72,7 @@ Take `phone-watch.png` from the real watch app with fictional projects. The watc
 
 ## Refresh the website images
 
-The landing page and the repository README lead with the activity board. Capture the panels first and copy them to `apps/website/src/assets` without the `website-` prefix. `plan-comments` and `turn-timeline` keep their names.
-
-```sh
-moon run root:capture-docs -- website-board website-board-phone website-jobs website-computers plan-comments turn-timeline
-```
-
-`social.png` and `readme.png` are pictures of the finished page. Build the site with the new panels, then capture both.
-
-```sh
-moon run root:capture-website
-```
-
-Read the alt text and the paragraph beside each image against the new capture. The board text names the blocking task and its elapsed time. Check that no crop cuts through a line of text.
+Follow the [Apex Lab refresh instructions](../../../apps/website/README.md#refresh-the-workspace). Run `moon run root:capture-apex --force` to preview the client with fictional data. Check the nested threads, icons and interactive lap chart before replacing the shared workspace image. Then run `moon run root:capture-website --force` for the social card. Review both images for private information.
 
 ## Check the result
 

@@ -14,7 +14,7 @@ const budgets = {
 // The main screenshot each home page must load at that size.
 const images = {
   docs: { mobile: "workspace-chat.", desktop: "workspace-review." },
-  website: { mobile: "board-phone.", desktop: "board." },
+  website: { mobile: "apex.", desktop: "apex." },
 };
 
 type Site = keyof typeof budgets;

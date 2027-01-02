@@ -4,7 +4,7 @@ This Astro app builds the public landing page and the 404 page for tuki.run.
 
 ## Where it fits
 
-- **Depends on:** [`libs/client`](../../libs/client/README.md) for the parrot generator only.
+- **Depends on:** Astro and static assets. The client is used only when refreshing the screenshot.
 
 The website owns the images in `src/assets/`. Update those files explicitly when changing the landing page. The docs build and deploy independently. The repository’s verification tasks check and build the site without publishing it.
 
@@ -18,34 +18,23 @@ Run these from the repository root.
 | `moon run website:check` | Check the Astro templates and TypeScript. |
 | `moon run website:build` | Generate static files in `apps/website/dist`. |
 | `moon run website:preview-check` | Build the site and run the [browser checks](tests/preview.ts) without Lighthouse. |
-| `moon run root:capture-website` | Build the page and capture its social and README images in a temporary folder. |
+| `moon run root:capture-apex` | Render a new workspace PNG for review in the printed temporary directory. |
+| `moon run root:capture-website` | Build the website and capture its social card in a temporary directory. |
 
-Refresh the [panel images](../../.agents/skills/tuki-docs/SKILL.md#refresh-the-website-images) from Storybook before capturing the finished page.
+## Refresh the workspace
 
-## Performance checks
+1. Install the workspace dependencies and Playwright Chromium as described in [development](../../DEVELOPMENT.md#site-performance). Run `moon run root:capture-apex --force`. The [capture script](../../.agents/skills/tuki-docs/scripts/capture-apex.ts) builds the actual client with a fictional workspace and fixes the clock, locale, viewport and pixel density. Browser requests stay local. Fonts and emoji may vary across operating systems.
+2. Edit the [sample projects, threads and conversation](../../libs/client/scripts/apex/main.tsx) and the fictional SVGs beside them. Change the [lap layout](src/lap.html) or [simulated speeds](public/lap.js) once for both the screenshot and the interactive example. Inspect the PNG at full size. Check project icons, nested tasks, agent colors, status counts, model name and the result at Turn 7. If the client moved the chart, use the bounds reported by the capture to update its assertion and the iframe in [home.css](src/home.css). Divide x by 1030 and y by 730 for the percentage offsets.
+3. Run `moon run root:capture-apex --force -- --update` to replace [apex.png](src/assets/apex.png) after those checks pass. The homepage and repository README share that file. Check both descriptions against the new image.
+4. Run `moon run root:capture-website --force`. Review the resulting `website-social.png` and copy it to `apps/website/src/assets/social.png`. Run `moon run website:preview-check` and try all corners on the page and in the phone dialog.
 
-The default WebP encoding exceeded the desktop transfer budget. Keep lossless mode in the Astro config and pass [the shared quality](src/quality.ts) to every image. Changing only the service config reused cached images. After a change, check the generated WebP filenames and byte counts in `dist/_astro`, compare decoded pixels with the originals and run the performance check.
+The capture launches the [client build script](../../libs/client/scripts/apex/build.ts) as a separate Node process. Importing it directly brought Vite and client modules into the root type check without their cache inputs. After changing the build, run `pnpm exec tsc --project tsconfig.tools.json --listFilesOnly` and check that the client sources stay out of that list.
 
-Browsers fetch lazy images thousands of pixels early. Four screenshots below the first screen once took the phone download from 55 to 126 KiB. Place each one in [`Shot.astro`](src/components/Shot.astro), which holds the download until the reader is close and leaves ordinary lazy loading when scripts are off.
+## Downloads and performance
 
-Quality runs this check on the PR. To tune a page or reproduce a failure, run `moon run website:performance --force` on an idle machine. It builds the site, checks the Docs link, analytics policy and screenshot on both sides of the mobile breakpoint, then measures the home page with Lighthouse CI. See [browser setup, budgets and reports](../../DEVELOPMENT.md#site-performance).
+[Downloads](src/downloads.ts) look up public nightlies on GitHub only after a click. A stable-only lookup misses those releases. Match the published package name and checksum list on an immutable release. Keep the architecture visible. Browser platform hints cannot reliably distinguish Intel Macs from Apple silicon. Visitors can always open all releases, including when scripts are disabled or the API is unavailable.
 
-## Layout
-
-| Path | Purpose |
-| --- | --- |
-| `src/pages/` | Landing page and custom 404 page |
-| `src/layouts/Base.astro` | Shared HTML, metadata, font and page colors |
-| `src/components/` | The changing parrot and the screenshots below the first screen |
-| `src/parrot/` | Drawing, swarm animation and timing for the parrot |
-| `src/assets/` | Original screenshots, wordmark, icon and font |
-| `public/_headers` | Browser security and caching rules |
-| `public/fonts/` | The font’s license, published with the site |
-| `wrangler.jsonc` | Cloudflare route and static file handling |
-
-Astro inlines the small stylesheets and builds a lossless WebP for each screenshot. The board image changes at 640 px. Check both sides. The README uses `readme.png` and `board-phone.png`, and link previews use `social.png`. All three come from [the website captures](../../.agents/skills/tuki-docs/SKILL.md#refresh-the-website-images).
-
-The birds come from the generator the app uses for new threads, exported as `@tuki/client/parrot`. Import nothing else from the client here. It would add React to the page. Moon lists both generator files as inputs, so a change to them checks this site too. The [boundary test](../../.github/quality/boundaries.test.ts) stops the generator from importing a third file.
+Astro renders two WebP sizes from the same PNG. Keep the full-resolution file behind the enlargement link. Check both sides of the 640 px breakpoint. Run `moon run website:performance --force` on an idle machine for browser checks and the three-run Lighthouse CI medians. See [setup, budgets and reports](../../DEVELOPMENT.md#site-performance).
 
 ## Font
 

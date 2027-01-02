@@ -43,8 +43,7 @@ function checkDependency(owner: string, name: string) {
         owner + " imports a UI module",
       );
   }
-  // The website borrows the parrots. They must not bring the app with them.
-  // Its Moon inputs and the plan name these two files.
+  // Keep the pixel generator independent of UI and platform code.
   const generator = /^libs\/client\/src\/parrot\/parrot(?:Pixels)?\.ts$/;
   if (generator.test(owner)) assert.match(target, generator, owner + " imports the app");
   if (project(target) === project(owner)) return;
@@ -63,11 +62,8 @@ function checkDependency(owner: string, name: string) {
     assert.match(name, /^@tuki\/protocol(?:\/constants)?$/, "Use a protocol export in " + owner);
   if (project(target) === "libs/client") {
     assert.ok(!owner.startsWith("apps/server/"), "Server imports the UI");
+    assert.ok(!owner.startsWith("apps/website/"), "Website must build without the client");
     if (owner.endsWith("/package.json") && name === "@tuki/client") return;
-    if (owner.startsWith("apps/website/")) {
-      assert.equal(name, "@tuki/client/parrot", owner + " imports the app");
-      return;
-    }
     // Runs while bundling an app. It must never reach the app itself.
     if (name === "@tuki/client/build" && /\/(?:electron\.)?vite\.config\.ts$/.test(owner)) return;
     assert.match(
@@ -534,6 +530,9 @@ function checkLocalCommands(projects: MoonProject[]) {
     ["test-privacy", "public-tree.test.ts"],
   ] as const)
     assert.deepEqual(local("root", task).args, ["--test", ".github/quality/" + file]);
+  assert.deepEqual(local("root", "capture-apex").args, [
+    ".agents/skills/tuki-docs/scripts/capture-apex.ts",
+  ]);
   const capture = local("root", "capture-workspace");
   for (const path of [
     "apps/docs/package.json",
@@ -554,15 +553,13 @@ function checkLocalCommands(projects: MoonProject[]) {
     ]);
   for (const [owner, name, deps] of [
     ["root", "capture-docs", ["client:build-storybook"]],
+    ["root", "capture-apex", []],
     ["root", "capture-website", ["website:build"]],
     ["root", "capture-workspace", ["desktop:build", "web:build", "server:build"]],
     ["website", "preview-check", ["website:build"]],
     ["docs", "preview-check", ["docs:build"]],
   ] as const)
-    assert.deepEqual(
-      local(owner, name).deps?.map((d) => d.target),
-      deps,
-    );
+    assert.deepEqual(local(owner, name).deps?.map((d) => d.target) ?? [], deps);
 }
 
 // Moon checks layer relationships in the same stack. Cross-stack dependencies
@@ -715,7 +712,7 @@ test("the boundary check rejects platform code, private imports and client-aware
     ["apps/web/main.tsx", 'import "../../e2e/fixtures/desktop.ts"'],
     ["apps/web/main.tsx", 'import "@tuki/e2e/fixtures/desktop"'],
     ["apps/docs/src/components/Example.astro", 'import "../../../website/src/layouts/Base.astro"'],
-    ["apps/website/src/parrot/bird.ts", 'import { platform } from "@tuki/client/workspace"'],
+    ["apps/website/src/pages/index.astro", 'import { parrot } from "@tuki/client/parrot"'],
     ["apps/website/src/pages/index.astro", 'import "../../../../libs/client/src/main"'],
     ["apps/mobile/main.ts", 'import { parrot } from "@tuki/client/parrot"'],
     ["libs/client/src/parrot/parrot.ts", 'import { useChats } from "../chat/store"'],
@@ -780,7 +777,6 @@ test("the boundary check rejects platform code, private imports and client-aware
     /another application/,
   );
   checkSource("apps/web/main.tsx", 'import { platform } from "@tuki/client/workspace"');
-  checkSource("apps/website/src/parrot/bird.ts", 'import { parrot } from "@tuki/client/parrot"');
   checkSource("apps/web/vite.config.ts", 'import { whiteboardAssets } from "@tuki/client/build"');
   checkSource("libs/client/src/chat/Composer.tsx", "host.platform.remote.request(command)");
   checkDependency("apps/mobile/package.json", "@tuki/client");

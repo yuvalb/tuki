@@ -1,8 +1,7 @@
-import { defineConfig, sharpImageService } from "astro/config";
+import { defineConfig } from "astro/config";
 
 export default defineConfig({
   site: "https://tuki.run",
-  image: { service: sharpImageService({ webp: { lossless: true } }) },
   // Cloudflare serves /page and drops a trailing slash, so links and canonicals use that form.
   trailingSlash: "never",
   // The JSX default joins a link to the word on the line above it.

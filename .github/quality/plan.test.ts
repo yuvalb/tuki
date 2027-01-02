@@ -294,7 +294,7 @@ test("documentation tooling and contributor guidance keep their checks in mixed 
     licenses: false,
     reuse: true,
   };
-  for (const name of ["capture", "capture-workspace", "compose-workspace"])
+  for (const name of ["capture", "capture-apex", "capture-workspace", "compose-workspace"])
     assert.deepEqual(change(scripts + name + ".ts"), staticOnly);
   const sites = ["docs", "website"];
   for (const site of sites)
@@ -464,9 +464,8 @@ test("Moon selects the required checks from the actual PR diff", (t) => {
   assert.deepEqual(change("apps/website/src/pages/index.astro"), site);
   assert.deepEqual(change("apps/website/public/_headers", "apps/website/wrangler.jsonc"), site);
   assert.deepEqual(change("apps/docs/public/images/workspace-review.png"), docs);
-  assert.deepEqual(change("apps/website/src/assets/board.png"), site);
-  // The website draws the same birds as the client.
-  assert.deepEqual(change("libs/client/src/parrot/parrot.ts").sites, ["website"]);
+  assert.deepEqual(change("apps/website/src/assets/apex.png"), site);
+  assert.deepEqual(change("libs/client/src/parrot/parrot.ts").sites, []);
   assert.deepEqual(change("libs/client/src/parrot/parrot-scene.css").sites, []);
   assert.deepEqual(
     change("apps/docs/sidebar.ts", "apps/docs/src/content/docs/guides/another.mdx"),

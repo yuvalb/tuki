@@ -37,10 +37,6 @@ const origin = "https://storybook.invalid";
 const site = "https://tuki.invalid";
 const composer = { padding: "21px 0 0", keepFocus: true };
 
-// A picture of the parrot’s button does nothing.
-const hideButtons = (page: Page) =>
-  page.addStyleTag({ content: ".perch button { display: none !important }" });
-
 async function refreshJobs(page: Page) {
   await page.getByRole("button", { name: "Refresh project actions" }).click();
   await page.getByText("Measure rendering").waitFor();
@@ -136,52 +132,12 @@ const fixtures: Record<string, Fixture> = {
     width: 880,
     margin: 0,
   },
-  "website-board": {
-    story: "workspace-client--project-activity-board",
-    crop: ".project-activity",
-    width: 880,
-    margin: 0,
-    keep: 560,
-  },
-  "website-board-phone": {
-    story: "workspace-client--project-activity-board",
-    crop: ".project-activity",
-    width: 390,
-    margin: 0,
-    keep: 392,
-    hasTouch: true,
-  },
-  // The page's own hero, for link previews and the repository README.
   "website-social": {
-    crop: "body",
+    crop: "html",
+    keep: 630,
     width: 1200,
     height: 630,
     margin: 0,
-    prepare: hideButtons,
-  },
-  "website-readme": {
-    crop: ".stage, .stage .perch",
-    width: 1000,
-    height: 1300,
-    margin: 32,
-    keep: 688,
-    prepare: hideButtons,
-  },
-  "website-jobs": {
-    story: "workspace-project-actions--review",
-    crop: ".dialog.project-actions",
-    width: 600,
-    margin: 0,
-    keep: 270,
-    prepare: refreshJobs,
-  },
-  "website-computers": {
-    story: "workspace-navigation--linked-computers",
-    crop: ".sidebar",
-    width: 360,
-    height: 700,
-    margin: 0,
-    keep: 505,
   },
   "project-timeline": {
     story: "workspace-client--project-activity-timeline",
@@ -960,8 +916,19 @@ async function capture(page: Page, fixture: Fixture) {
   const { story, width = 820, height = 900, crop, margin = 18, padding, prepare } = fixture;
   await page.setViewportSize({ width, height });
   if (story) await openStory(page, story);
-  else await page.goto(site);
-  if (padding) await page.addStyleTag({ content: `#storybook-root { padding: ${padding} }` });
+  else {
+    await page.addInitScript(() =>
+      Object.defineProperty(navigator, "userAgentData", {
+        value: { platform: "Windows" },
+      }),
+    );
+    await page.goto(site);
+    await page.locator("picture img").evaluate((el: HTMLImageElement) => el.decode());
+  }
+  if (padding)
+    await page.addStyleTag({
+      content: `#storybook-root { padding: ${padding} }`,
+    });
   await prepare?.(page);
   if (!fixture.keepFocus) {
     await page.evaluate(() => {

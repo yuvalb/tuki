@@ -1,13 +1,10 @@
 # <picture><source media="(prefers-color-scheme: dark)" srcset="apps/docs/src/assets/tuki-dark.svg"><img src="apps/docs/src/assets/tuki-light.svg" width="200" alt="Tuki"></picture>
 
-**Go ahead, overcommit.** Tuki is an open-source home for all your coding agents, so you can say yes to more work and still know what’s going on.
+**Be the force multiplier.** Tuki brings your coding harnesses into one open-source agentic development environment (ADE). Instead of being the bottleneck, you maximize the potential of your AI agents.
 
 **[Quickstart](https://docs.tuki.run/quickstart)** · **[Pair a phone](https://docs.tuki.run/guides/phone)** · **[Documentation](https://docs.tuki.run)** · **[Contributing](CONTRIBUTING.md)**
 
-<picture>
-  <source media="(max-width: 639px)" srcset="apps/website/src/assets/board-phone.png">
-  <img src="apps/website/src/assets/readme.png" alt="Tuki’s activity board. Check route permissions has been running for 30 minutes and is blocking two tasks in another thread.">
-</picture>
+![Tuki’s Apex Lab example with fictional agents comparing simulated lap times.](apps/website/src/assets/apex.png)
 
 > [!NOTE]
 > Tuki is a preview for Windows, macOS and Linux. It works with Claude Code, Codex and other [ACP](https://agentclientprotocol.com) agents. There’s no stable release yet.

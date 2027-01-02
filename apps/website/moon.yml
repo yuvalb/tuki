@@ -3,7 +3,6 @@ $schema: "../../.moon/cache/schemas/project.json"
 language: typescript
 layer: application
 stack: frontend
-dependsOn: [client]
 
 fileGroups:
   sources:
@@ -17,9 +16,6 @@ fileGroups:
     - "/pnpm-lock.yaml"
     - "/pnpm-workspace.yaml"
     - "/tsconfig.base.json"
-    - "/libs/client/package.json"
-    - "/libs/client/src/parrot/parrot.ts"
-    - "/libs/client/src/parrot/parrotPixels.ts"
 
 taskOptions:
   cache: false

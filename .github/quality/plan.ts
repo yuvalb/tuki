@@ -119,7 +119,7 @@ const skill =
 const guidance =
   /^(?:(?:AGENTS|CLAUDE|CODE_OF_CONDUCT|CONTRIBUTING|GOVERNANCE|SECURITY|\.github\/pull_request_template)\.md|\.github\/ISSUE_TEMPLATE\/(?:bug|config|feature)\.yml)$/;
 const docsTool =
-  /^\.agents\/skills\/tuki-docs\/scripts\/(?:capture|capture-workspace|compose-workspace)\.ts$/;
+  /^\.agents\/skills\/tuki-docs\/scripts\/(?:capture|capture-apex|capture-workspace|compose-workspace)\.ts$/;
 const sitePreview = /^apps\/(?:docs\/tests\/(?:preview|visuals)|website\/tests\/preview)\.ts$/;
 const sharedPreview = /^\.github\/quality\/site-preview\.ts$/;
 const ruleTest =
@@ -140,8 +140,6 @@ const mobile =
 const native = /^apps\/mobile\/(?:android|ios)\/.+$/;
 const guide =
   /^apps\/docs\/(?:(?:src|public)\/.+|astro\.config\.ts|moved\.ts|sidebar\.ts|csp\.ts|wrangler\.jsonc)$/;
-// The website draws its birds with these.
-const parrots = /^libs\/client\/src\/parrot\/(?:parrot|parrotPixels)\.ts$/;
 const site = /^apps\/website\/(?:(?:src|public)\/.+|astro\.config\.ts|wrangler\.jsonc)$/;
 
 // A missing edge must never silently drop a required suite.
@@ -192,7 +190,6 @@ function covered(path: string, has: HasTask) {
   }
   if (ruleTest.test(path))
     return coverage && has("root:test-repository") && has("root:test-quality") && tooling;
-  if (parrots.test(path) && !has("website:performance")) return false;
   if (site.test(path))
     return has("website:check") && has("website:build") && has("website:performance");
   if (guide.test(path)) {

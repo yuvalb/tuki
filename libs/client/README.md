@@ -11,7 +11,7 @@ Workspace pages and terminal events come from `@tuki/protocol`. The client re-ex
 ## Where it fits
 
 - **Depends on:** [`libs/protocol`](../protocol/README.md) for the generated wire types.
-- **Used by:** [`apps/desktop`](../../apps/desktop/README.md), [`apps/web`](../../apps/web/README.md) and [`apps/mobile`](../../apps/mobile/README.md). All three bundle this source directly. [`apps/website`](../../apps/website/README.md) imports only the parrot generator through `@tuki/client/parrot`. There is no separate build.
+- **Used by:** [`apps/desktop`](../../apps/desktop/README.md), [`apps/web`](../../apps/web/README.md) and [`apps/mobile`](../../apps/mobile/README.md). All three bundle this source directly. There is no separate build.
 
 ## Common tasks
 
@@ -41,7 +41,7 @@ Run these from the repository root.
 | `src/chat/` | Composer, messages, approvals, queue, prompt tools, model picker and empty thread layout |
 | [Recent threads](src/app/useThreadVisits.tsx) | Desktop and phone share the [visit order](src/host/visits.ts) for each host in the window. Preview only the summary. Selecting a thread marks it read. |
 | [`src/whiteboard/`](src/whiteboard) | Private sketches in browser storage, shared boards and PNG attachments. [`editorAssets.ts`](src/whiteboard/editorAssets.ts) is a Vite plugin that keeps the editor offline. |
-| [`src/parrot/`](src/parrot) | Seeded bird, branch, grass, animation and gallery. Empty chats position the perch below the heading and the grass along the message box. The landing page draws the same birds, so keep `parrot.ts` free of React and styles. |
+| [`src/parrot/`](src/parrot) | Seeded bird, branch, grass, animation and gallery. Empty chats position the perch below the heading and the grass along the message box. |
 | `src/preferences/` | Settings, agents and their access, context sharing, dictation, usage and backups |
 | `src/automation/` | Workflows, scheduled tasks and their shared timing controls |
 | `src/agents/` | Provider catalog, installation commands and progress |

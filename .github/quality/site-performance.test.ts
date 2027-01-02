@@ -8,7 +8,7 @@ import { checkReports, measure } from "./site-performance.ts";
 const url = "http://127.0.0.1:4321/";
 const screenshots = {
   docs: { mobile: "workspace-chat", desktop: "workspace-review" },
-  website: { mobile: "board-phone", desktop: "board" },
+  website: { mobile: "apex", desktop: "apex" },
 };
 function report(
   mode: "mobile" | "desktop" = "mobile",

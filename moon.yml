@@ -121,6 +121,21 @@ tasks:
     inputs: &capture-inputs [".agents/skills/tuki-docs/scripts/capture.ts", ".github/quality/clean.ts", "package.json", "pnpm-lock.yaml"]
     options:
       runInCI: false
+  capture-apex:
+    command: node .agents/skills/tuki-docs/scripts/capture-apex.ts
+    inputs:
+      - ".agents/skills/tuki-docs/scripts/capture-apex.ts"
+      - ".github/quality/clean.ts"
+      - "libs/client/{src,scripts,.storybook}/**/*"
+      - "libs/client/{package,tsconfig}.json"
+      - "libs/protocol/{bindings/**,package.json}"
+      - "apps/website/src/lap.html"
+      - "apps/website/public/lap.js"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "tsconfig.base.json"
+    options:
+      runInCI: false
   capture-website:
     command: node .agents/skills/tuki-docs/scripts/capture.ts --website
     deps: [website:build]
