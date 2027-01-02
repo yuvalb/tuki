@@ -19,7 +19,7 @@ fileGroups:
 tasks:
   test:
     command: node --test *.test.ts
-    inputs: ["*.test.ts", "viewer.ts", "server-environment.ts", "@group(unit-runtime)"]
+    inputs: ["*.test.ts", "viewer.ts", "threads.ts", "server-environment.ts", "@group(unit-runtime)"]
     options:
       cache: false
   test-resume:

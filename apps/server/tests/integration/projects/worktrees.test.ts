@@ -31,6 +31,8 @@ import type {
 } from "@tuki/protocol";
 import {
   useServer,
+  newThread,
+  openThread,
   primary,
   profileDir,
   connect,
@@ -401,13 +403,7 @@ test("removing a selection prefers another conversation in the same project", as
     { type: "deleteThread" },
     { type: "setArchived", archived: true },
   ] as const) {
-    const id = await client.request({
-      type: "newThread",
-      root,
-      provider: "claude",
-      parentId: null,
-      draft: "Remove this",
-    });
+    const id = await client.request(newThread(root, { provider: "claude", draft: "Remove this" }));
     const other = await open(repository(t).root);
     await act(other.threadId, {
       type: "setDraft",
@@ -983,13 +979,7 @@ for (const via of ["Link folder", "project tool", "thread import"]) {
         },
       });
     }
-    const id = await request({
-      type: "newThread",
-      root: checkout,
-      provider: null,
-      parentId: null,
-      draft: "Review",
-    });
+    const id = await request(newThread(checkout, { draft: "Review" }));
     await t.waitFor(
       () =>
         assert.equal(
@@ -1364,18 +1354,9 @@ test("a granted agent can launch, follow up, and cancel only its own isolated ta
   assert.equal((await call("task_status", { taskId })).result, done.result);
   assert.ok((await call("task_cancel", { taskId })).error);
   const other = await connect(source.threadId);
-  await other.request({
-    type: "newThread",
-    root: alias,
+  const strangerId = await openThread(t, other, alias, {
     provider: "claude",
     draft: "Independent task",
-    parentId: null,
-  });
-  const strangerId = await t.waitFor(() => {
-    const last = other.views.at(-1);
-    assert.ok(last);
-    assert.notEqual(last.selected, source.threadId);
-    return last.selected;
   });
   const stranger = await agent(t, strangerId);
   await stranger.grant(true);
@@ -1484,13 +1465,7 @@ test("a first-message worktree reviews ignored files, rejects a stale plan and k
     /changed/i,
   );
   const draft = "Build the map";
-  const threadId = await request({
-    type: "newThread",
-    root,
-    draft,
-    provider: null,
-    parentId: null,
-  });
+  const threadId = await request(newThread(root, { draft }));
   const snapshot = (await connect(threadId)).views[0];
   const current = savedThread(snapshot, threadId);
   assert.equal(current.newWorktree, true);
@@ -1557,7 +1532,7 @@ test("a stored upload follows a draft into a new worktree and survives restart",
     defaults: { checkout: "worktree" },
   });
   const draft = "Inspect uploaded file";
-  const id = await request({ type: "newThread", root, draft, provider: null, parentId: null });
+  const id = await request(newThread(root, { draft }));
   const uploadId = randomUUID();
   const name = "rainfall.xlsx";
   const chunk = 1024 * 1024;
@@ -1665,13 +1640,7 @@ test("a new checkout initializes nested submodules over the configured Git trans
     expected: {},
     defaults: { checkout: "worktree", submodules: true },
   });
-  const threadId = await request({
-    type: "newThread",
-    root,
-    draft: "Build the tree",
-    provider: null,
-    parentId: null,
-  });
+  const threadId = await request(newThread(root, { draft: "Build the tree" }));
   const current = savedThread((await connect(threadId)).views[0], threadId);
   const result = await request({
     type: "prepareDraftWorktree",
@@ -1690,13 +1659,9 @@ test("an explicit draft model survives a move without a saved effort", async (t)
   const { waiting, release } = pauseCheckout(repo);
   await open(root);
   const viewer = await connect();
-  const threadId = await viewer.request({
-    type: "newThread",
-    root,
-    provider: "claude",
-    draft: "Review the map",
-    parentId: null,
-  });
+  const threadId = await viewer.request(
+    newThread(root, { provider: "claude", draft: "Review the map" }),
+  );
   const selected = () => latestChat(viewer, threadId)?.options.find((o) => o.id === "model")?.value;
   await t.waitFor(() => assert.equal(selected(), "demo"), { timeout: 15000 });
   await thread(viewer, threadId).act({ type: "setOption", configId: "model", value: "other" });

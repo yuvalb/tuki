@@ -2,8 +2,7 @@ import { expectStoredText } from "../fixtures/stored-file.ts";
 import { expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { test } from "../fixtures/scripted-workspace.ts";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
 
 const input = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
 const note = (page: Page) => page.getByLabel("Message with files");
@@ -33,137 +32,126 @@ async function open(page: Page) {
 test("share notes stay private through file changes and thread switches", async ({
   workspace,
   page: web,
-  browser,
+  pairPhone,
+  isolatedPhone: phone,
 }) => {
-  const phone = await browser.newPage({
-    ignoreHTTPSErrors: true,
-    hasTouch: true,
-    viewport: { width: 390, height: 844 },
+  const { desktop } = await pairPhone(phone, {
+    script: "session-options.ts",
+    env: { TUKI_TEST_PREVIEW: "v1-live-plans" },
   });
-  const { desktop, close } = await openPhone(
-    {
-      open: (_, options) =>
-        workspace.open("session-options.ts", { ...options, TUKI_TEST_PREVIEW: "v1-live-plans" }),
-    },
-    phone,
-  );
-  try {
-    for (const title of ["Source", "Review"]) {
-      if (title === "Review") {
-        await desktop
-          .getByRole("button", { name: /^New thread in (?!No Project)/ })
-          .first()
-          .click();
-        await expect(desktop.locator(".crumb strong")).toHaveText("New thread");
-      }
-      await expect(input(desktop)).toHaveValue("");
-      await input(desktop).fill(title);
-      await input(desktop).press("Enter");
-      await expect(desktop.locator(".message.user .bubble")).toHaveText(title);
-      await expect(input(desktop)).toHaveValue("");
-    }
-    await input(desktop).fill("Other draft");
-    await expect(web.locator(".thread-name").filter({ hasText: "Review" })).toBeVisible();
-    await input(web).fill("Source draft");
-    await expect(input(phone)).toHaveValue("Source draft");
-    await attach(web, "east.txt", "west.txt");
-    await open(web);
-    await note(web).fill("Check the west route");
-    await button(phone, "Remove attachment, east.txt").tap();
-    await expect(button(web, "Send copy")).toBeDisabled();
-    await expect(button(web, "Copy to draft")).toBeDisabled();
-    await expect(web.locator(".share-panel [role=alert]")).toContainText("Attachments changed");
-    expect(await canLeave(web)).toBe(false);
-    await expect(note(web)).toHaveValue("Check the west route");
-    await expect(web.locator(".share-panel")).toContainText("west.txt");
-    await button(web, "Use these files").click();
-    await expect(button(web, "Send copy")).toBeEnabled();
-    await attach(phone, "north.txt");
-    await expect(button(web, "Send copy")).toBeDisabled();
-    await expect(web.locator(".share-panel")).toContainText("north.txt");
-    await web.setViewportSize({ width: 320, height: 680 });
-    await expect(button(web, "Use these files")).toBeInViewport({ ratio: 1 });
-    await expect(note(web)).toBeInViewport({ ratio: 1 });
-    await button(web, "Use these files").click();
-    await web.setViewportSize({ width: 1280, height: 720 });
-    await expect(note(web)).toHaveValue("Check the west route");
-    await web.locator(".thread-name").filter({ hasText: "Review" }).click();
-    await expect(input(web)).toHaveValue("Other draft");
-    await expect(note(web)).toHaveCount(0);
-    await expect(button(desktop, "Unsaved edits")).toHaveCount(0);
-    await web.locator(".thread-name").filter({ hasText: "Source" }).click();
-    await expect(input(web)).toHaveValue("Source draft");
-    await open(web);
-    await expect(note(web)).toHaveValue("Check the west route");
-    await button(web, "Cancel sharing").click();
-    await button(web, "Keep editing").click();
-    await expect(note(web)).toHaveValue("Check the west route");
-    await button(web, "Send copy").click();
-    await expect(note(web)).toHaveCount(0);
-    await expect(desktop.locator(".message.user .bubble").last()).toHaveText(
-      "[west.txt] [north.txt] Check the west route",
-    );
-    await expect(input(desktop)).toHaveValue("Other draft");
-    await expect(input(phone)).toHaveValue("Source draft");
-    expect(await canLeave(web)).toBe(true);
-    await open(web);
-    await expect(note(web)).toHaveValue("");
-    await note(web).fill("Do not send");
-    await note(web).press("Escape");
-    await expect(button(web, "Attach")).toBeFocused();
-    expect(await canLeave(web)).toBe(false);
-    await open(web);
-    await expect(note(web)).toHaveValue("Do not send");
-    await button(web, "Cancel sharing").click();
-    await button(web, "Discard changes").click();
-    await expect(note(web)).toHaveCount(0);
-    await open(web);
-    await expect(note(web)).toHaveValue("");
-    expect(await canLeave(web)).toBe(true);
 
-    // The same source and destination on another viewer must have a separate note.
-    await desktop.locator(".thread-name").filter({ hasText: "Source" }).click();
-    await open(desktop);
-    await note(desktop).fill("Desktop only");
-    await button(phone, "Remove attachment, west.txt").tap();
-    await button(phone, "Remove attachment, north.txt").tap();
-    await expect(desktop.locator(".share-panel [role=alert]")).toContainText("All files removed");
-    await expect(button(desktop, "Send copy")).toBeDisabled();
-    await expect(button(desktop, "Use these files")).toHaveCount(0);
-    await expect(note(desktop)).toHaveValue("Desktop only");
-    await expect(note(web)).toHaveValue("");
-    await attach(phone, "west.txt");
-    await button(desktop, "Use these files").click();
-    await expect(button(desktop, "Send copy")).toBeEnabled();
-    await expect(note(desktop)).toHaveValue("Desktop only");
-    await button(desktop, "Cancel sharing").click();
-    await button(desktop, "Discard changes").click();
-    await expect(note(desktop)).toHaveCount(0);
-    const prompts = async () =>
-      (await readFile(join(workspace.dir, "requests.jsonl"), "utf8"))
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line))
-        .filter((call) => call.method === "session/prompt")
-        .map((call) => call.params.prompt);
-    await expect
-      .poll(prompts)
-      .toEqual([
-        [{ type: "text", text: "Source" }],
-        [{ type: "text", text: "Review" }],
-        [
-          { type: "text", text: "Check the west route" },
-          expect.objectContaining({ type: "text" }),
-          expect.objectContaining({ type: "text" }),
-        ],
-      ]);
-    const sent = (await prompts())[2];
-    await expectStoredText(sent[1], "west.txt", "west.txt");
-    await expectStoredText(sent[2], "north.txt", "north.txt");
-  } finally {
-    await phone.close();
-    await close();
+  for (const title of ["Source", "Review"]) {
+    if (title === "Review") {
+      await desktop
+        .getByRole("button", { name: /^New thread in (?!No Project)/ })
+        .first()
+        .click();
+      await expect(desktop.locator(".crumb strong")).toHaveText("New thread");
+    }
+    await expect(input(desktop)).toHaveValue("");
+    await input(desktop).fill(title);
+    await input(desktop).press("Enter");
+    await expect(desktop.locator(".message.user .bubble")).toHaveText(title);
+    await expect(input(desktop)).toHaveValue("");
   }
+  await input(desktop).fill("Other draft");
+  await expect(web.locator(".thread-name").filter({ hasText: "Review" })).toBeVisible();
+  await input(web).fill("Source draft");
+  await expect(input(phone)).toHaveValue("Source draft");
+  await attach(web, "east.txt", "west.txt");
+  await open(web);
+  await note(web).fill("Check the west route");
+  await button(phone, "Remove attachment, east.txt").tap();
+  await expect(button(web, "Send copy")).toBeDisabled();
+  await expect(button(web, "Copy to draft")).toBeDisabled();
+  await expect(web.locator(".share-panel [role=alert]")).toContainText("Attachments changed");
+  expect(await canLeave(web)).toBe(false);
+  await expect(note(web)).toHaveValue("Check the west route");
+  await expect(web.locator(".share-panel")).toContainText("west.txt");
+  await button(web, "Use these files").click();
+  await expect(button(web, "Send copy")).toBeEnabled();
+  await attach(phone, "north.txt");
+  await expect(button(web, "Send copy")).toBeDisabled();
+  await expect(web.locator(".share-panel")).toContainText("north.txt");
+  await web.setViewportSize({ width: 320, height: 680 });
+  await expect(button(web, "Use these files")).toBeInViewport({ ratio: 1 });
+  await expect(note(web)).toBeInViewport({ ratio: 1 });
+  await button(web, "Use these files").click();
+  await web.setViewportSize({ width: 1280, height: 720 });
+  await expect(note(web)).toHaveValue("Check the west route");
+  await web.locator(".thread-name").filter({ hasText: "Review" }).click();
+  await expect(input(web)).toHaveValue("Other draft");
+  await expect(note(web)).toHaveCount(0);
+  await expect(button(desktop, "Unsaved edits")).toHaveCount(0);
+  await web.locator(".thread-name").filter({ hasText: "Source" }).click();
+  await expect(input(web)).toHaveValue("Source draft");
+  await open(web);
+  await expect(note(web)).toHaveValue("Check the west route");
+  await button(web, "Cancel sharing").click();
+  await button(web, "Keep editing").click();
+  await expect(note(web)).toHaveValue("Check the west route");
+  await button(web, "Send copy").click();
+  await expect(note(web)).toHaveCount(0);
+  await expect(desktop.locator(".message.user .bubble").last()).toHaveText(
+    "[west.txt] [north.txt] Check the west route",
+  );
+  await expect(input(desktop)).toHaveValue("Other draft");
+  await expect(input(phone)).toHaveValue("Source draft");
+  expect(await canLeave(web)).toBe(true);
+  await open(web);
+  await expect(note(web)).toHaveValue("");
+  await note(web).fill("Do not send");
+  await note(web).press("Escape");
+  await expect(button(web, "Attach")).toBeFocused();
+  expect(await canLeave(web)).toBe(false);
+  await open(web);
+  await expect(note(web)).toHaveValue("Do not send");
+  await button(web, "Cancel sharing").click();
+  await button(web, "Discard changes").click();
+  await expect(note(web)).toHaveCount(0);
+  await open(web);
+  await expect(note(web)).toHaveValue("");
+  expect(await canLeave(web)).toBe(true);
+
+  // The same source and destination on another viewer must have a separate note.
+  await desktop.locator(".thread-name").filter({ hasText: "Source" }).click();
+  await open(desktop);
+  await note(desktop).fill("Desktop only");
+  await button(phone, "Remove attachment, west.txt").tap();
+  await button(phone, "Remove attachment, north.txt").tap();
+  await expect(desktop.locator(".share-panel [role=alert]")).toContainText("All files removed");
+  await expect(button(desktop, "Send copy")).toBeDisabled();
+  await expect(button(desktop, "Use these files")).toHaveCount(0);
+  await expect(note(desktop)).toHaveValue("Desktop only");
+  await expect(note(web)).toHaveValue("");
+  await attach(phone, "west.txt");
+  await button(desktop, "Use these files").click();
+  await expect(button(desktop, "Send copy")).toBeEnabled();
+  await expect(note(desktop)).toHaveValue("Desktop only");
+  await button(desktop, "Cancel sharing").click();
+  await button(desktop, "Discard changes").click();
+  await expect(note(desktop)).toHaveCount(0);
+  const prompts = async () =>
+    (await readFile(join(workspace.dir, "requests.jsonl"), "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+      .filter((call) => call.method === "session/prompt")
+      .map((call) => call.params.prompt);
+  await expect
+    .poll(prompts)
+    .toEqual([
+      [{ type: "text", text: "Source" }],
+      [{ type: "text", text: "Review" }],
+      [
+        { type: "text", text: "Check the west route" },
+        expect.objectContaining({ type: "text" }),
+        expect.objectContaining({ type: "text" }),
+      ],
+    ]);
+  const sent = (await prompts())[2];
+  await expectStoredText(sent[1], "west.txt", "west.txt");
+  await expectStoredText(sent[2], "north.txt", "north.txt");
 });
 
 test("a late share reply cannot close a reopened panel or erase an identical new note", async ({

@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   useServer,
   connect,
+  newThread,
   primary,
   profileDir,
   restartAfter,
@@ -65,20 +66,14 @@ test("stashed text survives restart and stale viewers cannot lose a draft or ano
   assert.deepEqual(result.outbox.images, first.outbox.images);
   assert.deepEqual(result.outbox.queue, []);
   const { root } = await fresh.request({ type: "projects" });
-  await fresh.request({ type: "newThread", root, provider: "claude", draft: "", parentId: null });
+  await fresh.request(newThread(root, { provider: "claude" }));
   await assert.rejects(edit({ type: "deleteStashedPrompt", id: second.id }), /Select this thread/);
 });
 
 test("Stash detaches inline files in reading order before loose uploads and rolls back a refused save", async () => {
   const draft = "First: . Second: .";
   const { root } = await primary.request({ type: "projects" });
-  const id = await primary.request({
-    type: "newThread",
-    root,
-    provider: "claude",
-    draft,
-    parentId: null,
-  });
+  const id = await primary.request(newThread(root, { provider: "claude", draft }));
   const { act } = thread(primary, id);
   const file = (data: string) => ({
     mimeType: "image/png",

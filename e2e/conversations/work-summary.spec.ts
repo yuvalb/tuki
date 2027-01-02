@@ -1,9 +1,9 @@
-import { test, startAgent } from "../fixtures/scripted-workspace.ts";
+import { startAgent } from "../fixtures/scripted-workspace.ts";
 import { expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { openPhone } from "../fixtures/phone-browser.ts";
+import { test } from "../fixtures/phone-browser.ts";
 import { peer } from "@tuki/testing/paths";
 
 test("the work summary separates agent reports from current Git paths", async ({
@@ -118,6 +118,7 @@ test.describe("paired review", () => {
   test("only reviewable files and actions appear on a chat-only phone", async ({
     workspace,
     page,
+    pairPhone,
   }) => {
     const git = (...args: string[]) =>
       execFileSync("git", args, { cwd: workspace.dir, windowsHide: true });
@@ -126,63 +127,60 @@ test.describe("paired review", () => {
     await writeFile(join(workspace.dir, "untracked.txt"), "Garden plan");
     await writeFile(join(workspace.dir, "notes.txt"), "Mint");
     git("add", "notes.txt");
-    const { desktop, close } = await openPhone(workspace, page);
-    try {
-      await startAgent(desktop);
-      await desktop
-        .getByRole("textbox", { name: "Message", exact: true })
-        .fill("Revise the garden twice");
-      await desktop.getByRole("button", { name: "Send message" }).click();
-      const result = page.getByRole("region", { name: "Work summary" });
-      await expect(result).toContainText("1 file reported");
-      await expect(result.getByRole("button", { name: "Open files" })).toHaveCount(0);
-      await expect(result.getByRole("button", { name: "Run project" })).toHaveCount(0);
-      await result.getByRole("button", { name: "Review changes (1 available)" }).click();
-      await expect(page.getByRole("region", { name: "Git changes" })).toBeVisible();
-      await expect(page.getByTitle("untracked.txt", { exact: true })).toBeDisabled();
-      await expect(page.getByTitle("notes.txt", { exact: true })).toHaveCount(2);
-      await desktop.keyboard.press("Control+Shift+g");
-      const stage = (name: string) => desktop.getByRole("button", { name, exact: true });
-      await stage("Stage untracked.txt").click();
-      await expect(page.getByTitle("untracked.txt", { exact: true })).toBeEnabled();
-      await stage("Unstage notes.txt").click();
-      // The partially staged file already offered Stage before the first reset.
-      await expect(stage("Unstage notes.txt")).toHaveCount(0);
-      await expect(stage("? notes.txt")).toBeVisible();
-      await stage("Unstage untracked.txt").click();
-      await expect(stage("? untracked.txt")).toBeVisible();
-      expect(git("ls-files").toString()).toBe("");
-      await expect(page.getByTitle("notes.txt", { exact: true })).toHaveCount(1);
-      await expect(page.getByTitle("notes.txt", { exact: true })).toBeDisabled();
-      await expect(page.getByTitle("untracked.txt", { exact: true })).toBeDisabled();
-      await page.getByRole("button", { name: "Back to chat" }).tap();
-      const review = result.getByRole("button", { name: /Review changes/ });
-      await expect(review).toHaveCount(0);
-      await stage("Stage notes.txt").click();
-      await expect(stage("Unstage notes.txt")).toBeVisible();
-      expect(git("ls-files").toString().trim()).toBe("notes.txt");
-      await expect(review).toHaveText("Review changes (1 available)");
-      await stage("Stage untracked.txt").click();
-      await expect(stage("Unstage untracked.txt")).toBeVisible();
-      expect(git("ls-files").toString().trim()).toBe("notes.txt\nuntracked.txt");
-      await expect(review).toHaveText("Review changes (2 available)");
-      await stage("Unstage untracked.txt").click();
-      await expect(stage("Stage untracked.txt")).toBeVisible();
-      await expect(review).toHaveText("Review changes (1 available)");
-      await review.tap();
-      await expect(page.getByTitle("notes.txt", { exact: true })).toBeEnabled();
-      await page.getByRole("button", { name: "Next unread" }).tap();
-      await expect(page.locator(".ws-title")).toHaveText("Staged / notes.txt");
-      await expect(page.getByText("0/1 reviewed")).toBeVisible();
-      await stage("Stage untracked.txt").click();
-      await expect(page.getByText("0/2 reviewed")).toBeVisible();
-      await page.getByRole("button", { name: "Next unread" }).tap();
-      await expect(page.locator(".ws-title")).toHaveText("Staged / untracked.txt");
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-        320,
-      );
-    } finally {
-      await close();
-    }
+    const { desktop } = await pairPhone(page);
+
+    await startAgent(desktop);
+    await desktop
+      .getByRole("textbox", { name: "Message", exact: true })
+      .fill("Revise the garden twice");
+    await desktop.getByRole("button", { name: "Send message" }).click();
+    const result = page.getByRole("region", { name: "Work summary" });
+    await expect(result).toContainText("1 file reported");
+    await expect(result.getByRole("button", { name: "Open files" })).toHaveCount(0);
+    await expect(result.getByRole("button", { name: "Run project" })).toHaveCount(0);
+    await result.getByRole("button", { name: "Review changes (1 available)" }).click();
+    await expect(page.getByRole("region", { name: "Git changes" })).toBeVisible();
+    await expect(page.getByTitle("untracked.txt", { exact: true })).toBeDisabled();
+    await expect(page.getByTitle("notes.txt", { exact: true })).toHaveCount(2);
+    await desktop.keyboard.press("Control+Shift+g");
+    const stage = (name: string) => desktop.getByRole("button", { name, exact: true });
+    await stage("Stage untracked.txt").click();
+    await expect(page.getByTitle("untracked.txt", { exact: true })).toBeEnabled();
+    await stage("Unstage notes.txt").click();
+    // The partially staged file already offered Stage before the first reset.
+    await expect(stage("Unstage notes.txt")).toHaveCount(0);
+    await expect(stage("? notes.txt")).toBeVisible();
+    await stage("Unstage untracked.txt").click();
+    await expect(stage("? untracked.txt")).toBeVisible();
+    expect(git("ls-files").toString()).toBe("");
+    await expect(page.getByTitle("notes.txt", { exact: true })).toHaveCount(1);
+    await expect(page.getByTitle("notes.txt", { exact: true })).toBeDisabled();
+    await expect(page.getByTitle("untracked.txt", { exact: true })).toBeDisabled();
+    await page.getByRole("button", { name: "Back to chat" }).tap();
+    const review = result.getByRole("button", { name: /Review changes/ });
+    await expect(review).toHaveCount(0);
+    await stage("Stage notes.txt").click();
+    await expect(stage("Unstage notes.txt")).toBeVisible();
+    expect(git("ls-files").toString().trim()).toBe("notes.txt");
+    await expect(review).toHaveText("Review changes (1 available)");
+    await stage("Stage untracked.txt").click();
+    await expect(stage("Unstage untracked.txt")).toBeVisible();
+    expect(git("ls-files").toString().trim()).toBe("notes.txt\nuntracked.txt");
+    await expect(review).toHaveText("Review changes (2 available)");
+    await stage("Unstage untracked.txt").click();
+    await expect(stage("Stage untracked.txt")).toBeVisible();
+    await expect(review).toHaveText("Review changes (1 available)");
+    await review.tap();
+    await expect(page.getByTitle("notes.txt", { exact: true })).toBeEnabled();
+    await page.getByRole("button", { name: "Next unread" }).tap();
+    await expect(page.locator(".ws-title")).toHaveText("Staged / notes.txt");
+    await expect(page.getByText("0/1 reviewed")).toBeVisible();
+    await stage("Stage untracked.txt").click();
+    await expect(page.getByText("0/2 reviewed")).toBeVisible();
+    await page.getByRole("button", { name: "Next unread" }).tap();
+    await expect(page.locator(".ws-title")).toHaveText("Staged / untracked.txt");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
   });
 });

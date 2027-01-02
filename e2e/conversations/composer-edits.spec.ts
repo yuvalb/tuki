@@ -2,8 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { peer } from "@tuki/testing/paths";
-import { test } from "../fixtures/scripted-workspace.ts";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
 
 const prompt = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
 
@@ -29,34 +28,31 @@ test.describe("Shared draft history", () => {
   test.use({ ignoreHTTPSErrors: true, hasTouch: true });
 
   test("Undo cannot append discarded IME text to a phone edit", async ({
-    workspace,
     context,
     page: web,
+    pairPhone,
   }) => {
     const phone = await context.newPage();
     await phone.setViewportSize({ width: 320, height: 720 });
-    const { desktop, close } = await openPhone(workspace, phone);
-    try {
-      await web.reload();
-      const input = prompt(web);
-      await expect(input).toHaveValue("");
-      await replaceComposition(web, desktop);
-      await expect(prompt(phone)).toHaveValue("新案");
-      const attach = button(web, "Attach");
-      await attach.focus();
-      await prompt(phone).fill("Phone update");
-      for (const page of [web, desktop, phone])
-        await expect(prompt(page)).toHaveValue("Phone update");
-      await expect(attach).toBeFocused();
-      await input.press("ControlOrMeta+z");
-      expect(await input.inputValue()).toBe("Phone update");
-      await web.reload();
-      for (const page of [web, desktop, phone])
-        await expect(prompt(page)).toHaveValue("Phone update");
-      await expect(web.locator(".message.user")).toHaveCount(0);
-    } finally {
-      await close();
-    }
+    const { desktop } = await pairPhone(phone);
+
+    await web.reload();
+    const input = prompt(web);
+    await expect(input).toHaveValue("");
+    await replaceComposition(web, desktop);
+    await expect(prompt(phone)).toHaveValue("新案");
+    const attach = button(web, "Attach");
+    await attach.focus();
+    await prompt(phone).fill("Phone update");
+    for (const page of [web, desktop, phone])
+      await expect(prompt(page)).toHaveValue("Phone update");
+    await expect(attach).toBeFocused();
+    await input.press("ControlOrMeta+z");
+    expect(await input.inputValue()).toBe("Phone update");
+    await web.reload();
+    for (const page of [web, desktop, phone])
+      await expect(prompt(page)).toHaveValue("Phone update");
+    await expect(web.locator(".message.user")).toHaveCount(0);
   });
 });
 

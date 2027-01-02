@@ -2,8 +2,8 @@ import { expect } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
-import { test } from "../fixtures/scripted-workspace.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
+
 import { peer } from "@tuki/testing/paths";
 
 test.use({ hasTouch: true });
@@ -56,87 +56,79 @@ test("review local work before settling a conversation", async ({ workspace, pag
 });
 
 test("a deliberate right swipe settles one thread, with Undo and Reopen on a small phone", async ({
-  workspace,
   page,
-  browser,
+  pairPhone,
+  isolatedPhone: phone,
 }) => {
-  const phone = await browser.newPage({
-    viewport: { width: 320, height: 480 },
-    hasTouch: true,
-    ignoreHTTPSErrors: true,
-  });
-  const { desktop, close } = await openPhone(workspace, phone);
-  try {
-    const input = desktop.getByRole("textbox", { name: "Message", exact: true });
-    await input.fill("Plan the route");
-    await input.press("Enter");
-    await expect(page.getByText("Received: Plan the route")).toBeVisible();
-    await input.fill("Keep these notes");
-    await button(phone, "Threads").tap();
-    const row = phone.getByRole("button", { name: /Plan the route/ });
-    await expect(row).toBeVisible();
-    const client = await phone.context().newCDPSession(phone);
-    async function drag(dx: number, dy = 0, cancel = false) {
-      const box = (await row.boundingBox())!;
-      const x = box.x + 40,
-        y = box.y + box.height / 2;
+  await phone.setViewportSize({ width: 320, height: 480 });
+  const { desktop } = await pairPhone(phone);
+
+  const input = desktop.getByRole("textbox", { name: "Message", exact: true });
+  await input.fill("Plan the route");
+  await input.press("Enter");
+  await expect(page.getByText("Received: Plan the route")).toBeVisible();
+  await input.fill("Keep these notes");
+  await button(phone, "Threads").tap();
+  const row = phone.getByRole("button", { name: /Plan the route/ });
+  await expect(row).toBeVisible();
+  const client = await phone.context().newCDPSession(phone);
+  async function drag(dx: number, dy = 0, cancel = false) {
+    const box = (await row.boundingBox())!;
+    const x = box.x + 40,
+      y = box.y + box.height / 2;
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y }],
+    });
+    for (let step = 1; step <= 8; step++)
       await client.send("Input.dispatchTouchEvent", {
-        type: "touchStart",
-        touchPoints: [{ x, y }],
+        type: "touchMove",
+        touchPoints: [{ x: x + (step * dx) / 8, y: y + (step * dy) / 8 }],
       });
-      for (let step = 1; step <= 8; step++)
-        await client.send("Input.dispatchTouchEvent", {
-          type: "touchMove",
-          touchPoints: [{ x: x + (step * dx) / 8, y: y + (step * dy) / 8 }],
-        });
-      if (dx > 110 && dy === 0)
-        await expect(phone.locator(".swipe-settle[data-ready=true]")).toHaveCount(1);
-      // Release at rest. Chromium discards the next tap when it cancels a fling.
-      if (!cancel && dx > 110) await phone.waitForTimeout(160);
-      await client.send("Input.dispatchTouchEvent", {
-        type: cancel ? "touchCancel" : "touchEnd",
-        touchPoints: [],
-      });
-    }
-    for (const [dx, dy, cancel] of [
-      [42, 0, false],
-      [28, 68, false],
-      [141, 0, true],
-    ] as const) {
-      await drag(dx, dy, cancel);
-      await expect(row).toBeVisible();
-      await expect(button(phone, "Settled")).toHaveCount(0);
-    }
-    await expect(row).toHaveCSS("transition-duration", "0.16s");
-    await drag(142);
-    await expect(button(page, "Settled")).toBeVisible();
-    await expect(row).toHaveCount(0);
-    await button(phone, "Undo").tap();
-    await expect(button(phone, "Undo")).toHaveCount(0);
-    await expect(row).toBeVisible();
-    await expect(button(page, "Settled")).toHaveCount(0);
-    await phone.emulateMedia({ reducedMotion: "reduce" });
-    await expect(row).toHaveCSS("transition-duration", "0s");
-    await drag(142);
-    await button(phone, "Settled").tap();
-    await expect(row).toBeVisible();
-    await row.tap();
-    await button(phone, "Thread options").tap();
-    await button(phone, "Reopen").tap();
-    await expect(button(page, "Settled")).toHaveCount(0);
-    await expect(input).toHaveValue("Keep these notes");
-    await button(phone, "Thread options").tap();
-    await button(phone, "Settle").tap();
-    await expect(button(page, "Settled")).toBeVisible();
-    await button(phone, "Undo").tap();
-    await expect(button(page, "Settled")).toHaveCount(0);
-    const desktopRow = desktop.locator(".thread-line").filter({ hasText: "Plan the route" });
-    await desktopRow.hover();
-    await desktopRow.getByRole("button", { name: "Settle Plan the route" }).click();
-    await expect(button(page, "Settled")).toBeVisible();
-    await expect(input).toHaveValue("Keep these notes");
-  } finally {
-    await phone.close();
-    await close();
+    if (dx > 110 && dy === 0)
+      await expect(phone.locator(".swipe-settle[data-ready=true]")).toHaveCount(1);
+    // Release at rest. Chromium discards the next tap when it cancels a fling.
+    if (!cancel && dx > 110) await phone.waitForTimeout(160);
+    await client.send("Input.dispatchTouchEvent", {
+      type: cancel ? "touchCancel" : "touchEnd",
+      touchPoints: [],
+    });
   }
+  for (const [dx, dy, cancel] of [
+    [42, 0, false],
+    [28, 68, false],
+    [141, 0, true],
+  ] as const) {
+    await drag(dx, dy, cancel);
+    await expect(row).toBeVisible();
+    await expect(button(phone, "Settled")).toHaveCount(0);
+  }
+  await expect(row).toHaveCSS("transition-duration", "0.16s");
+  await drag(142);
+  await expect(button(page, "Settled")).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await button(phone, "Undo").tap();
+  await expect(button(phone, "Undo")).toHaveCount(0);
+  await expect(row).toBeVisible();
+  await expect(button(page, "Settled")).toHaveCount(0);
+  await phone.emulateMedia({ reducedMotion: "reduce" });
+  await expect(row).toHaveCSS("transition-duration", "0s");
+  await drag(142);
+  await button(phone, "Settled").tap();
+  await expect(row).toBeVisible();
+  await row.tap();
+  await button(phone, "Thread options").tap();
+  await button(phone, "Reopen").tap();
+  await expect(button(page, "Settled")).toHaveCount(0);
+  await expect(input).toHaveValue("Keep these notes");
+  await button(phone, "Thread options").tap();
+  await button(phone, "Settle").tap();
+  await expect(button(page, "Settled")).toBeVisible();
+  await button(phone, "Undo").tap();
+  await expect(button(page, "Settled")).toHaveCount(0);
+  const desktopRow = desktop.locator(".thread-line").filter({ hasText: "Plan the route" });
+  await desktopRow.hover();
+  await desktopRow.getByRole("button", { name: "Settle Plan the route" }).click();
+  await expect(button(page, "Settled")).toBeVisible();
+  await expect(input).toHaveValue("Keep these notes");
 });

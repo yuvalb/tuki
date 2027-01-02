@@ -1,3 +1,4 @@
+import { observeRequest, requestMessage } from "../observeRequest";
 import { Modal } from "../app/Modal";
 import { Repository } from "../workspace/Repository";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -69,14 +70,12 @@ function CheckoutDialog({
   const proposed = !!proposal;
 
   useEffect(() => {
-    let active = true;
     setError("");
     setRemove(undefined);
     setList(undefined);
-    void host.platform.remote
-      .request({ type: "worktrees", root, threadId, trackedId })
-      .then((data) => {
-        if (!active) return;
+    return observeRequest(
+      host.platform.remote.request({ type: "worktrees", root, threadId, trackedId }),
+      (data) => {
         const hint = proposal?.base;
         const match = data.bases.find(({ name }) =>
           [hint, "refs/heads/" + hint, "refs/remotes/" + hint].includes(name),
@@ -84,13 +83,9 @@ function CheckoutDialog({
         setList(data);
         setRef(hint ? (match?.name ?? "") : (data.bases[0]?.name ?? ""));
         if (!proposed && !data.canMoveDraft) setMode((m) => (m === "moveDraft" ? "child" : m));
-      })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
-      });
-    return () => {
-      active = false;
-    };
+      },
+      (err) => setError(requestMessage(err)),
+    );
   }, [root, threadId, proposal?.base, proposed, refresh, trackedId]);
 
   async function perform(

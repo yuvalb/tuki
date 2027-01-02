@@ -8,6 +8,7 @@ import { test, type TestContext } from "node:test";
 import type { CheckpointAction, TurnSummary } from "@tuki/protocol";
 import {
   connect,
+  newThread,
   primary,
   profileDir,
   request,
@@ -215,13 +216,7 @@ test("a live neighbor blocks restore and a changed ignore rule never grants file
   const owner = await connect(threadId, true);
   const preview = command({ type: "reviewFiles", id, paths: ["garden.txt"], undo: false });
   const token = (await owner.request(preview)).preview;
-  const neighbor = await primary.request({
-    type: "newThread",
-    root,
-    provider: "claude",
-    draft: "",
-    parentId: null,
-  });
+  const neighbor = await primary.request(newThread(root, { provider: "claude" }));
   const { act } = thread(primary, neighbor);
   await act({ type: "submit", text: "edit tracked file" });
   await t.waitFor(() => assert.ok(requiredChat(primary, neighbor).permissions.length), {

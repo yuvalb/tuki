@@ -7,6 +7,7 @@ import type { GithubAction, PublishPlan } from "@tuki/protocol";
 import {
   connect,
   latestChat,
+  newThread,
   primary,
   request,
   restartAfter,
@@ -84,13 +85,7 @@ test("one review rejects an invented retry and a failed hook stops publishing", 
 test("branch linking honors unlink, then follow-up wakes once per failure and trusted review across restarts", async (t) => {
   const defaults = { approvals: { provider: "claude", value: "removed-mode" } };
   await request({ type: "setThreadDefaults", root, expected: {}, defaults });
-  threadId = await request({
-    type: "newThread",
-    root,
-    provider: "claude",
-    parentId: null,
-    draft: "",
-  });
+  threadId = await request(newThread(root, { provider: "claude" }));
   await request({
     type: "setThreadDefaults",
     root,
@@ -135,7 +130,7 @@ test("branch linking honors unlink, then follow-up wakes once per failure and tr
   assert.deepEqual(active.views[0].threads[threadId]!.githubFollowing, [following!.revision]);
   active.close();
   // Keep a second thread visible so archive needs no scratch folder inside the test repo.
-  await request({ type: "newThread", root, provider: "claude", parentId: null, draft: "Garden" });
+  await request(newThread(root, { provider: "claude", draft: "Garden" }));
   const { act } = thread(primary, threadId);
   await act({ type: "setArchived", archived: true, undoId: "archive-following" });
   await act({ type: "undoThreadAction", undoId: "archive-following" });

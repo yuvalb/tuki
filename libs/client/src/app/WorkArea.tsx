@@ -1,3 +1,4 @@
+import { observeRequest } from "../observeRequest";
 import { FileOrigin } from "../workspace/FileActions";
 import { TurnAnnouncements } from "./TurnAnnouncements";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -56,23 +57,18 @@ function GitReview({ root, open }: { root: string; open: () => void }) {
   const [revision] = useWorkspaceRefresh(root);
   const [count, setCount] = useState<number>();
   useEffect(() => {
-    let active = true;
-    void host.platform.workspace
-      .query(root, { type: "changes" })
-      .then((page) => {
-        if (active && page.type === "changes") {
+    return observeRequest(
+      host.platform.workspace.query(root, { type: "changes" }),
+      (page) => {
+        if (page.type === "changes") {
           const paths = page.changes.filter((file) =>
             canReview(file.revision, host.platform.capabilities.browseProject),
           );
           setCount(new Set(paths.map((file) => file.path)).size);
         }
-      })
-      .catch(() => {
-        if (active) setCount(undefined);
-      });
-    return () => {
-      active = false;
-    };
+      },
+      () => setCount(undefined),
+    );
   }, [host, root, revision]);
   if (!count) return null;
   return (

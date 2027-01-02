@@ -64,6 +64,7 @@ Run these from the repository root.
 
 ## Rules and pitfalls
 
+- A late reply or error can overwrite a newer selection. For a single read in an effect, return the cleanup from [observeRequest](src/observeRequest.ts). Keep dependencies, state resets and result handling in the component. Polling and resource disposal need their own cleanup. The [request tests](src/observeRequest.test.ts) cover replies arriving after cleanup.
 - Use `assignBinding` for both Enter and Save. Filtering desktop-only commands from the web shortcut list once let Enter assign a duplicate key to a hidden command. Verify the [web shortcut](../../e2e/conversations/sidebar-search.spec.ts) works immediately, before reloading.
 
 - [All diffs](src/workspace/DiffViewer.tsx) reads file patches as headers enter the viewport. Keep comment and review selections on the original side, source line and hunk. A refresh can put different text at the same display row. Use the full file list to check for removed files so filtering never marks an unchanged finding outdated. Check [layout and stale selection](src/workspace/diffRows.test.ts) and the [large diff journey](../../e2e/conversations/unified-diff.spec.ts).

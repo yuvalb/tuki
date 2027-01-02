@@ -2,8 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { peer } from "@tuki/testing/paths";
 import { join } from "node:path";
-import { test } from "../fixtures/scripted-workspace.ts";
-import { openPhone } from "../fixtures/phone-browser.ts";
+import { test } from "../fixtures/phone-browser.ts";
 
 const mac = process.platform === "darwin";
 const modified = mac ? "⌘Enter" : "Ctrl+Enter";
@@ -125,91 +124,80 @@ test.describe("paired phone", () => {
   test("phone shortcuts keep modified Enter for the default and add Shift to steer", async ({
     workspace,
     context,
+    pairPhone,
   }) => {
     const phone = await context.newPage();
-    const { desktop, close } = await openPhone(
-      { open: (_, options) => workspace.open("steering.ts", options) },
-      phone,
-    );
-    try {
-      const box = message(phone);
-      await expect(box).toHaveAttribute("enterkeyhint", "enter");
-      await box.fill("Review the guide");
-      await box.press("ControlOrMeta+Enter");
-      await expect(phone.getByText("Review in progress", { exact: true })).toBeVisible();
-      await expect(box).toHaveValue("");
-      const stop = await button(phone, "Stop").boundingBox();
-      await box.fill("Wait for the review");
-      expect(await button(phone, "Steer").boundingBox()).toEqual(stop);
-      await box.press("ControlOrMeta+Enter");
-      const queue = desktop.locator(".queue-summary");
-      await expect(queue).toHaveText(["Wait for the review"]);
-      await expect(box).toHaveValue("");
-      await box.fill("Start with the title");
-      await expect(button(phone, "Steer")).toHaveAttribute("data-tooltip", /Attach → Stop$/);
-      await box.press("ControlOrMeta+Shift+Enter");
-      await expect(box).toHaveValue("");
-      await expect(
-        desktop.locator(".notice").filter({ hasText: "Start with the title" }),
-      ).toHaveCount(1);
-      await expect(queue).toHaveText(["Wait for the review"]);
-      const log = await readFile(join(workspace.dir, "steering.jsonl"), "utf8");
-      expect(
-        log
-          .trim()
-          .split("\n")
-          .map((line) => {
-            const entry = JSON.parse(line);
-            return [entry.method, entry.params.prompt[0].text];
-          }),
-      ).toEqual([
-        ["session/prompt", "Review the guide"],
-        ["_session/steering", "Start with the title"],
-      ]);
-      await box.fill("Check the appendix");
-      await button(phone, "Attach").tap();
-      await phone.getByRole("menuitem", { name: "Queue message" }).tap();
-      await expect(queue).toHaveText(["Wait for the review", "Check the appendix"]);
-      await expect(box).toHaveValue("");
-      await box.fill("Keep for tomorrow");
-      await button(phone, "Attach").tap();
-      await phone.getByRole("menuitem", { name: "Stop" }).tap();
-      await expect(button(desktop, "Resume queue")).toBeVisible();
-      await expect(message(desktop)).toHaveValue("Keep for tomorrow");
-    } finally {
-      await close();
-    }
+    const { desktop } = await pairPhone(phone, { script: "steering.ts" });
+
+    const box = message(phone);
+    await expect(box).toHaveAttribute("enterkeyhint", "enter");
+    await box.fill("Review the guide");
+    await box.press("ControlOrMeta+Enter");
+    await expect(phone.getByText("Review in progress", { exact: true })).toBeVisible();
+    await expect(box).toHaveValue("");
+    const stop = await button(phone, "Stop").boundingBox();
+    await box.fill("Wait for the review");
+    expect(await button(phone, "Steer").boundingBox()).toEqual(stop);
+    await box.press("ControlOrMeta+Enter");
+    const queue = desktop.locator(".queue-summary");
+    await expect(queue).toHaveText(["Wait for the review"]);
+    await expect(box).toHaveValue("");
+    await box.fill("Start with the title");
+    await expect(button(phone, "Steer")).toHaveAttribute("data-tooltip", /Attach → Stop$/);
+    await box.press("ControlOrMeta+Shift+Enter");
+    await expect(box).toHaveValue("");
+    await expect(
+      desktop.locator(".notice").filter({ hasText: "Start with the title" }),
+    ).toHaveCount(1);
+    await expect(queue).toHaveText(["Wait for the review"]);
+    const log = await readFile(join(workspace.dir, "steering.jsonl"), "utf8");
+    expect(
+      log
+        .trim()
+        .split("\n")
+        .map((line) => {
+          const entry = JSON.parse(line);
+          return [entry.method, entry.params.prompt[0].text];
+        }),
+    ).toEqual([
+      ["session/prompt", "Review the guide"],
+      ["_session/steering", "Start with the title"],
+    ]);
+    await box.fill("Check the appendix");
+    await button(phone, "Attach").tap();
+    await phone.getByRole("menuitem", { name: "Queue message" }).tap();
+    await expect(queue).toHaveText(["Wait for the review", "Check the appendix"]);
+    await expect(box).toHaveValue("");
+    await box.fill("Keep for tomorrow");
+    await button(phone, "Attach").tap();
+    await phone.getByRole("menuitem", { name: "Stop" }).tap();
+    await expect(button(desktop, "Resume queue")).toBeVisible();
+    await expect(message(desktop)).toHaveValue("Keep for tomorrow");
   });
 });
 
 test.describe("paired chat with a mouse", () => {
   test.use({ ignoreHTTPSErrors: true, hasTouch: false });
 
-  test("Stop hints point to the menu even when Enter sends", async ({ workspace, context }) => {
+  test("Stop hints point to the menu even when Enter sends", async ({ context, pairPhone }) => {
     const viewer = await context.newPage();
-    const { desktop, close } = await openPhone(
-      { open: (_, options) => workspace.open("steering.ts", options) },
-      viewer,
+    const { desktop } = await pairPhone(viewer, { script: "steering.ts" });
+
+    await message(desktop).fill("Check the examples");
+    await message(desktop).press("Enter");
+    await expect(viewer.getByText("Review in progress", { exact: true })).toBeVisible();
+    await expect(button(viewer, "Stop")).toHaveAttribute("title", "Stop");
+    const stop = await button(viewer, "Stop").boundingBox();
+    await message(viewer).fill("Check the title first");
+    expect(await button(viewer, "Steer").boundingBox()).toEqual(stop);
+    await expect(button(viewer, "Steer")).toHaveAttribute(
+      "data-tooltip",
+      /Queue · Enter.*\nAttach → Stop$/,
     );
-    try {
-      await message(desktop).fill("Check the examples");
-      await message(desktop).press("Enter");
-      await expect(viewer.getByText("Review in progress", { exact: true })).toBeVisible();
-      await expect(button(viewer, "Stop")).toHaveAttribute("title", "Stop");
-      const stop = await button(viewer, "Stop").boundingBox();
-      await message(viewer).fill("Check the title first");
-      expect(await button(viewer, "Steer").boundingBox()).toEqual(stop);
-      await expect(button(viewer, "Steer")).toHaveAttribute(
-        "data-tooltip",
-        /Queue · Enter.*\nAttach → Stop$/,
-      );
-      await button(viewer, "Attach").click();
-      await viewer.getByRole("menuitem", { name: "Stop" }).click();
-      await expect(button(desktop, "Send message")).toBeEnabled();
-      await expect(message(desktop)).toHaveValue("Check the title first");
-    } finally {
-      await close();
-    }
+    await button(viewer, "Attach").click();
+    await viewer.getByRole("menuitem", { name: "Stop" }).click();
+    await expect(button(desktop, "Send message")).toBeEnabled();
+    await expect(message(desktop)).toHaveValue("Check the title first");
   });
 });
 

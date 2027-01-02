@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
-import { test } from "../fixtures/scripted-workspace.ts";
+
 import { peer } from "@tuki/testing/paths";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
 
 const timeline = (page: Page) => page.getByRole("region", { name: "Timeline" });
 const activity = (page: Page) => page.getByRole("region", { name: "Activity" });
@@ -138,93 +138,89 @@ test("Activity refreshes across viewers and Timeline reveals the right collapsed
 test.describe("paired phone", () => {
   test.use({ ignoreHTTPSErrors: true, hasTouch: true, viewport: { width: 320, height: 720 } });
   test("an older turn pages back to the exact message in a bounded phone transcript", async ({
-    workspace,
     context,
+    pairPhone,
   }) => {
     const phone = await context.newPage();
-    const { desktop, close } = await openPhone(workspace, phone);
-    try {
-      await send(desktop, "Check the trail map");
-      await expect(desktop.getByText("Received: Check the trail map")).toBeVisible();
-      await send(desktop, "group command output");
-      await expect(desktop.getByText("Check the build error.")).toBeVisible();
-      // Fill one complete timeline page after the original turns. Every prompt
-      // and reply also advances the phone's independent 100-message window.
-      await desktop.evaluate(async () => {
-        const threadId = sessionStorage.getItem("lastThread")!;
-        for (let i = 1; i <= 50; i++) {
-          await window.tuki.remote.request({
-            type: "thread",
-            threadId,
-            action: { type: "submit", text: "Route " + i },
-          });
-        }
-      });
-      await expect(phone.getByText("Received: Route 50", { exact: true })).toBeInViewport();
-      async function reloadBoundedChat() {
-        await phone.reload();
-        await expect(phone.getByText("Received: Route 50", { exact: true })).toBeInViewport();
-        await phone.locator(".transcript-scroll").evaluate((el) => el.scrollTo(0, 0));
-        await expect(button(phone, "Load earlier messages")).toBeVisible();
-        await expect(phone.locator(".transcript")).not.toContainText("Check the trail map");
-        await expect(phone.locator(".transcript")).not.toContainText("group command output");
-      }
-      const panel = timeline(phone);
-      async function enableAndOpenTimeline() {
-        await button(phone, "Thread options").tap();
-        await expect(button(phone, "Find in thread")).toBeVisible();
-        await expect(button(phone, "Timeline")).toHaveCount(0);
-        await setProfiler(desktop, true);
-        await button(phone, "Timeline").tap();
-        await expect(panel.locator("summary")).toHaveCount(50);
-      }
-      await reloadBoundedChat();
-      await enableAndOpenTimeline();
-      await setProfiler(desktop, false);
-      await expect(panel).toHaveCount(0);
-      // Opening the tool must not fetch older chat messages just to display its name.
-      const history = await phone.evaluateHandle(() => {
-        const { remote } = window.tuki;
-        const request = remote.request;
-        const pages: boolean[] = [];
-        remote.request = (command) => {
-          if (command.type === "loadHistory") pages.push(command.all);
-          return request(command);
-        };
-        return pages;
-      });
-      await enableAndOpenTimeline();
-      await expect(panel.locator("summary").first()).toContainText("Route 50");
-      await expect(panel.locator("summary").last()).toContainText("Route 1");
-      await button(phone, "Older turns").tap();
-      await expect(panel.locator("summary")).toHaveCount(2);
-      await panel.getByText("group command output", { exact: true }).tap();
-      await expect(checkFiles(phone)).toBeVisible();
-      expect(await history.jsonValue()).toEqual([]);
-      expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-      await checkFiles(phone).tap();
-      await expectSelectedCommand(phone);
-      expect(await history.jsonValue()).toEqual([false]);
-      await history.dispose();
+    const { desktop } = await pairPhone(phone);
 
-      await reloadBoundedChat();
-      await button(phone, "Thread options").tap();
-      await button(phone, "Timeline").tap();
-      await button(phone, "Older turns").tap();
-      await expect(panel.locator("summary")).toHaveCount(2);
-      await panel.getByText("Check the trail map", { exact: true }).tap();
-      await expect(button(phone, "Newer turns")).toBeVisible();
-      await expect(button(phone, "Jump to prompt")).toBeEnabled();
-      expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-      await button(phone, "Jump to prompt").tap();
-      const selected = phone.locator(".transcript-row[data-timeline-entry] .bubble");
-      await expect(selected).toHaveText("Check the trail map");
-      await expect(selected).toBeInViewport();
-      await expect(button(phone, "Load earlier messages")).toHaveCount(0);
-      expect(await phone.locator(".message").count()).toBeLessThan(80);
-    } finally {
-      await phone.close();
-      await close();
+    await send(desktop, "Check the trail map");
+    await expect(desktop.getByText("Received: Check the trail map")).toBeVisible();
+    await send(desktop, "group command output");
+    await expect(desktop.getByText("Check the build error.")).toBeVisible();
+    // Fill one complete timeline page after the original turns. Every prompt
+    // and reply also advances the phone's independent 100-message window.
+    await desktop.evaluate(async () => {
+      const threadId = sessionStorage.getItem("lastThread")!;
+      for (let i = 1; i <= 50; i++) {
+        await window.tuki.remote.request({
+          type: "thread",
+          threadId,
+          action: { type: "submit", text: "Route " + i },
+        });
+      }
+    });
+    await expect(phone.getByText("Received: Route 50", { exact: true })).toBeInViewport();
+    async function reloadBoundedChat() {
+      await phone.reload();
+      await expect(phone.getByText("Received: Route 50", { exact: true })).toBeInViewport();
+      await phone.locator(".transcript-scroll").evaluate((el) => el.scrollTo(0, 0));
+      await expect(button(phone, "Load earlier messages")).toBeVisible();
+      await expect(phone.locator(".transcript")).not.toContainText("Check the trail map");
+      await expect(phone.locator(".transcript")).not.toContainText("group command output");
     }
+    const panel = timeline(phone);
+    async function enableAndOpenTimeline() {
+      await button(phone, "Thread options").tap();
+      await expect(button(phone, "Find in thread")).toBeVisible();
+      await expect(button(phone, "Timeline")).toHaveCount(0);
+      await setProfiler(desktop, true);
+      await button(phone, "Timeline").tap();
+      await expect(panel.locator("summary")).toHaveCount(50);
+    }
+    await reloadBoundedChat();
+    await enableAndOpenTimeline();
+    await setProfiler(desktop, false);
+    await expect(panel).toHaveCount(0);
+    // Opening the tool must not fetch older chat messages just to display its name.
+    const history = await phone.evaluateHandle(() => {
+      const { remote } = window.tuki;
+      const request = remote.request;
+      const pages: boolean[] = [];
+      remote.request = (command) => {
+        if (command.type === "loadHistory") pages.push(command.all);
+        return request(command);
+      };
+      return pages;
+    });
+    await enableAndOpenTimeline();
+    await expect(panel.locator("summary").first()).toContainText("Route 50");
+    await expect(panel.locator("summary").last()).toContainText("Route 1");
+    await button(phone, "Older turns").tap();
+    await expect(panel.locator("summary")).toHaveCount(2);
+    await panel.getByText("group command output", { exact: true }).tap();
+    await expect(checkFiles(phone)).toBeVisible();
+    expect(await history.jsonValue()).toEqual([]);
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await checkFiles(phone).tap();
+    await expectSelectedCommand(phone);
+    expect(await history.jsonValue()).toEqual([false]);
+    await history.dispose();
+
+    await reloadBoundedChat();
+    await button(phone, "Thread options").tap();
+    await button(phone, "Timeline").tap();
+    await button(phone, "Older turns").tap();
+    await expect(panel.locator("summary")).toHaveCount(2);
+    await panel.getByText("Check the trail map", { exact: true }).tap();
+    await expect(button(phone, "Newer turns")).toBeVisible();
+    await expect(button(phone, "Jump to prompt")).toBeEnabled();
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await button(phone, "Jump to prompt").tap();
+    const selected = phone.locator(".transcript-row[data-timeline-entry] .bubble");
+    await expect(selected).toHaveText("Check the trail map");
+    await expect(selected).toBeInViewport();
+    await expect(button(phone, "Load earlier messages")).toHaveCount(0);
+    expect(await phone.locator(".message").count()).toBeLessThan(80);
   });
 });

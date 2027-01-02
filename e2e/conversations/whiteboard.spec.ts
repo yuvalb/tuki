@@ -5,12 +5,11 @@ import { createServer } from "node:net";
 import { linkedHosts, openLinkedHost } from "@tuki/testing/linked-hosts";
 import { peer } from "@tuki/testing/paths";
 import { freePort } from "@tuki/testing/phone-host";
-import { button, openPhone, openPairingHost } from "../fixtures/phone-browser.ts";
+import { button, test, openPairingHost } from "../fixtures/phone-browser.ts";
 import { deleteReviewedThread } from "../fixtures/desktop.ts";
 import {
   openBrowserViewer,
   openLocalRenderer,
-  test,
   type ScriptedWorkspace,
 } from "../fixtures/scripted-workspace.ts";
 
@@ -1505,44 +1504,40 @@ test.describe("on a phone", () => {
   test.use({ hasTouch: true, viewport: { width: 360, height: 720 } });
 
   test("Back keeps a private sketch open until storage recovers", async ({
-    workspace,
     context,
+    pairPhone,
   }) => {
     const phone = await context.newPage();
-    const { close } = await openPhone(workspace, phone);
-    try {
-      await phone.setViewportSize({ width: 320, height: 720 });
-      await openBoard(phone);
-      const restore = await blockSketchWrites(phone);
-      await rectangle(phone, 0.4, 0.5);
-      await expect(board(phone).getByRole("alert")).toContainText("not saved");
-      const depth = await phone.evaluate(() => history.state.tukiDepth);
-      await phone.goBack();
-      await expect(button(phone, "Discard private edits and close")).toBeInViewport();
-      await expect.poll(() => phone.evaluate(() => history.state?.tukiDepth)).toBe(depth);
-      await button(phone, "Keep editing").tap();
-      await phone.goBack();
-      await expect(button(phone, "Retry save")).toBeInViewport();
-      await restore();
-      await button(phone, "Retry save").tap();
-      await expect(board(phone).getByRole("alert")).toHaveCount(0);
-      await phone.goBack();
-      await expect(board(phone)).toHaveCount(0);
-      await openBoard(phone, true);
-      await expect(attachButton(phone)).toBeEnabled();
-    } finally {
-      await phone.close();
-      await close();
-    }
+    await pairPhone(phone);
+
+    await phone.setViewportSize({ width: 320, height: 720 });
+    await openBoard(phone);
+    const restore = await blockSketchWrites(phone);
+    await rectangle(phone, 0.4, 0.5);
+    await expect(board(phone).getByRole("alert")).toContainText("not saved");
+    const depth = await phone.evaluate(() => history.state.tukiDepth);
+    await phone.goBack();
+    await expect(button(phone, "Discard private edits and close")).toBeInViewport();
+    await expect.poll(() => phone.evaluate(() => history.state?.tukiDepth)).toBe(depth);
+    await button(phone, "Keep editing").tap();
+    await phone.goBack();
+    await expect(button(phone, "Retry save")).toBeInViewport();
+    await restore();
+    await button(phone, "Retry save").tap();
+    await expect(board(phone).getByRole("alert")).toHaveCount(0);
+    await phone.goBack();
+    await expect(board(phone)).toHaveCount(0);
+    await openBoard(phone, true);
+    await expect(attachButton(phone)).toBeEnabled();
   });
 
   test("disconnect protects private work until confirmed and retries only on request", async ({
-    workspace,
     context,
+    pairPhone,
   }) => {
     const phone = await context.newPage();
     await phone.setViewportSize({ width: 390, height: 844 });
-    const { desktop, close } = await openPhone(workspace, phone);
+    const { desktop } = await pairPhone(phone);
     const held = Promise.withResolvers<void>();
     let requests = 0;
     try {
@@ -1621,18 +1616,16 @@ test.describe("on a phone", () => {
       expect(requests).toBe(4);
     } finally {
       held.resolve();
-      await phone.close();
-      await close();
     }
   });
 
   test("a lost disconnect reply still ends access on just that browser", async ({
-    workspace,
     context,
     browser,
+    pairPhone,
   }) => {
     const phone = await context.newPage();
-    const { desktop, close } = await openPhone(workspace, phone);
+    const { desktop } = await pairPhone(phone);
     const other = await browser.newPage({ ignoreHTTPSErrors: true });
     try {
       const { origin, pair } = await desktop.evaluate(() =>
@@ -1674,106 +1667,91 @@ test.describe("on a phone", () => {
       expect(remaining).toEqual(["Greenhouse"]);
     } finally {
       await other.close();
-      await phone.close();
-      await close();
     }
   });
 
-  test("a phone draws, attaches and forgets its own sketch", async ({ workspace, context }) => {
+  test("a phone draws, attaches and forgets its own sketch", async ({ context, pairPhone }) => {
     const phone = await context.newPage();
-    const { desktop, close } = await openPhone(workspace, phone);
-    try {
-      await openBoard(phone);
-      const close = (await button(phone, "Close").boundingBox())!;
-      expect(close.height).toBeGreaterThanOrEqual(44);
-      // Android's back button closes the board and leaves the thread open.
-      const leftOpen = await phone.evaluate(() =>
-        window.dispatchEvent(new Event("tuki-back", { cancelable: true })),
+    const { desktop } = await pairPhone(phone);
+
+    await openBoard(phone);
+    const close = (await button(phone, "Close").boundingBox())!;
+    expect(close.height).toBeGreaterThanOrEqual(44);
+    // Android's back button closes the board and leaves the thread open.
+    const leftOpen = await phone.evaluate(() =>
+      window.dispatchEvent(new Event("tuki-back", { cancelable: true })),
+    );
+    expect(leftOpen).toBe(false);
+    await expect(board(phone)).toHaveCount(0);
+    await expect(button(phone, "Attach")).toBeVisible();
+    await openBoard(phone);
+    await phone.goBack();
+    await expect(board(phone)).toHaveCount(0);
+    await expect(button(phone, "Attach")).toBeVisible();
+    await openBoard(phone);
+    await draw(phone);
+    const saved = () =>
+      phone.evaluate(
+        () => Object.keys(localStorage).filter((key) => key.startsWith("tuki.whiteboard.")).length,
       );
-      expect(leftOpen).toBe(false);
-      await expect(board(phone)).toHaveCount(0);
-      await expect(button(phone, "Attach")).toBeVisible();
-      await openBoard(phone);
-      await phone.goBack();
-      await expect(board(phone)).toHaveCount(0);
-      await expect(button(phone, "Attach")).toBeVisible();
-      await openBoard(phone);
-      await draw(phone);
-      const saved = () =>
-        phone.evaluate(
-          () =>
-            Object.keys(localStorage).filter((key) => key.startsWith("tuki.whiteboard.")).length,
-        );
-      await expect.poll(saved).toBe(1);
-      await attachButton(phone).tap();
-      await expect(board(phone)).toHaveCount(0);
-      await expect(picture(phone)).toBeVisible();
-      await expect(picture(desktop)).toBeVisible();
-      await button(phone, "Thread options").click();
-      await button(phone, "Disconnect this device").click();
-      // Either the socket revocation or the HTTP response can arrive first.
-      await button(phone, "Disconnect").click();
-      await expect(phone.getByRole("heading", { name: "Pair with your computer" })).toBeVisible();
-      await expect.poll(saved).toBe(0);
-      await phone.reload();
-      await expect(phone.getByRole("heading", { name: "Pair with your computer" })).toBeVisible();
-      expect(await saved()).toBe(0);
-    } finally {
-      await phone.close();
-      await close();
-    }
+    await expect.poll(saved).toBe(1);
+    await attachButton(phone).tap();
+    await expect(board(phone)).toHaveCount(0);
+    await expect(picture(phone)).toBeVisible();
+    await expect(picture(desktop)).toBeVisible();
+    await button(phone, "Thread options").click();
+    await button(phone, "Disconnect this device").click();
+    // Either the socket revocation or the HTTP response can arrive first.
+    await button(phone, "Disconnect").click();
+    await expect(phone.getByRole("heading", { name: "Pair with your computer" })).toBeVisible();
+    await expect.poll(saved).toBe(0);
+    await phone.reload();
+    await expect(phone.getByRole("heading", { name: "Pair with your computer" })).toBeVisible();
+    expect(await saved()).toBe(0);
   });
 
   test("replacing an offline phone pairing starts with a blank sketch in the same browser", async ({
-    workspace,
     context,
+    pairPhone,
   }) => {
     const phone = await context.newPage();
-    const { desktop, close } = await openPhone(workspace, phone);
-    try {
-      await openBoard(phone);
-      await draw(phone);
-      await button(phone, "Close").click();
-      await phone.reload();
-      await openBoard(phone, true);
-      await expect(attachButton(phone)).toBeEnabled();
-      // Revoke while this tab cannot receive the old connection's close event.
-      await phone.goto("about:blank");
-      const { origin, pair } = await desktop.evaluate(async () => {
-        const { devices } = await window.tuki.managePhones!({ action: "list" });
-        await window.tuki.managePhones!({ action: "revoke", id: devices[0]!.id });
-        return window.tuki.managePhones!({ action: "pair" });
-      });
-      if (!origin || !pair) throw new Error("Missing pairing invitation");
-      await phone.goto(origin + "/#pair=" + pair);
-      await expect(phone).toHaveURL(origin + "/");
-      await button(phone, "Pair device").click();
-      await openBoard(phone);
-      await expect(attachButton(phone)).toBeDisabled();
-    } finally {
-      await phone.close();
-      await close();
-    }
+    const { desktop } = await pairPhone(phone);
+
+    await openBoard(phone);
+    await draw(phone);
+    await button(phone, "Close").click();
+    await phone.reload();
+    await openBoard(phone, true);
+    await expect(attachButton(phone)).toBeEnabled();
+    // Revoke while this tab cannot receive the old connection's close event.
+    await phone.goto("about:blank");
+    const { origin, pair } = await desktop.evaluate(async () => {
+      const { devices } = await window.tuki.managePhones!({ action: "list" });
+      await window.tuki.managePhones!({ action: "revoke", id: devices[0]!.id });
+      return window.tuki.managePhones!({ action: "pair" });
+    });
+    if (!origin || !pair) throw new Error("Missing pairing invitation");
+    await phone.goto(origin + "/#pair=" + pair);
+    await expect(phone).toHaveURL(origin + "/");
+    await button(phone, "Pair device").click();
+    await openBoard(phone);
+    await expect(attachButton(phone)).toBeDisabled();
   });
 
-  test("revoking a phone clears the sketches on it", async ({ workspace, context }) => {
+  test("revoking a phone clears the sketches on it", async ({ context, pairPhone }) => {
     const phone = await context.newPage();
-    const { desktop, close } = await openPhone(workspace, phone);
-    try {
-      await openBoard(phone);
-      await draw(phone);
-      const saved = () => phone.evaluate(() => JSON.stringify(localStorage));
-      await expect.poll(saved).toContain("tuki.whiteboard.");
-      await desktop.evaluate(async () => {
-        const { devices } = await window.tuki.managePhones!({ action: "list" });
-        await window.tuki.managePhones!({ action: "revoke", id: devices[0]!.id });
-      });
-      await expect(phone.getByRole("heading", { name: "Pair with your computer" })).toBeVisible();
-      await expect.poll(saved).not.toContain("tuki.whiteboard.");
-    } finally {
-      await phone.close();
-      await close();
-    }
+    const { desktop } = await pairPhone(phone);
+
+    await openBoard(phone);
+    await draw(phone);
+    const saved = () => phone.evaluate(() => JSON.stringify(localStorage));
+    await expect.poll(saved).toContain("tuki.whiteboard.");
+    await desktop.evaluate(async () => {
+      const { devices } = await window.tuki.managePhones!({ action: "list" });
+      await window.tuki.managePhones!({ action: "revoke", id: devices[0]!.id });
+    });
+    await expect(phone.getByRole("heading", { name: "Pair with your computer" })).toBeVisible();
+    await expect.poll(saved).not.toContain("tuki.whiteboard.");
   });
 });
 

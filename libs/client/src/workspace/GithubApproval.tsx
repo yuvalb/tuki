@@ -1,3 +1,4 @@
+import { observeRequest } from "../observeRequest";
 import * as Dialog from "../Dialog";
 import { useEffect, useState } from "react";
 import type { GithubAction, GithubDetail, GithubRequest, GithubWrite } from "@tuki/protocol";
@@ -66,26 +67,19 @@ export function GithubReview({
   const id = merge?.id;
   useEffect(() => {
     if (!id || !repo || !threadId) return;
-    let current = true;
     setPreview(undefined);
     setError("");
-    void host.platform.remote
-      .request({
+    return observeRequest(
+      host.platform.remote.request({
         type: "github",
         repo,
         threadId,
         trackedId,
         action: { type: "read", kind: "pull", id },
-      })
-      .then((result) => {
-        if (current) setPreview(result);
-      })
-      .catch(() => {
-        if (current) setError("Could not check this pull request. Try again.");
-      });
-    return () => {
-      current = false;
-    };
+      }),
+      setPreview,
+      () => setError("Could not check this pull request. Try again."),
+    );
   }, [id, repo, threadId, trackedId, refresh, host.platform.remote]);
   const changed =
     merge &&

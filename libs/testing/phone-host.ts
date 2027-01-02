@@ -75,9 +75,17 @@ export function phoneThreads(phone: RpcClient) {
 export async function createThread(t: TestContext, desktop: RpcClient, draft: string) {
   const { root } = await desktop.request({ type: "projects" });
   const start = desktop.views.length;
-  await desktop.request({ type: "newThread", root, provider: "claude", draft, parentId: null });
+  const id = await desktop.request({
+    type: "newThread",
+    root,
+    provider: "claude",
+    draft,
+    parentId: null,
+  });
   await t.waitFor(() =>
-    assert.ok(desktop.views.slice(start).some((v) => v.threads?.[v.selected]?.draft === draft)),
+    assert.ok(
+      desktop.views.slice(start).some((v) => v.selected === id && v.threads?.[id]?.draft === draft),
+    ),
   );
-  return desktop.views.at(-1)!.selected;
+  return id;
 }

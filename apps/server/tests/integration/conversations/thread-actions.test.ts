@@ -8,6 +8,8 @@ import {
   useServer,
   connect,
   latestChat,
+  newThread,
+  openThread,
   primary,
   restartAfter,
   thread,
@@ -18,8 +20,7 @@ useServer();
 
 test("rename checks the reviewed title before changing one of two matching threads", async () => {
   const { root } = await primary.request({ type: "projects" });
-  const create = (draft: string) =>
-    primary.request({ type: "newThread", root, provider: "claude", draft, parentId: null });
+  const create = (draft: string) => primary.request(newThread(root, { provider: "claude", draft }));
   const id = await create("Map");
   const neighbor = await create("Legend");
   const reader = await connect(id);
@@ -55,13 +56,9 @@ test("a ready subthread with a background job stays active when its parent moves
   const parent = primary.views[0].selected;
   await thread(primary, parent).act({ type: "setDraft", draft: "Parent" });
   const owner = await connect(parent);
-  const child = await primary.request({
-    type: "newThread",
-    provider: "codex",
-    root,
-    parentId: parent,
-    draft: "Start",
-  });
+  const child = await primary.request(
+    newThread(root, { provider: "codex", parentId: parent, draft: "Start" }),
+  );
   const { act } = thread(primary, child);
   async function reply(text: string, background: number) {
     const start = primary.views.length;
@@ -144,13 +141,7 @@ test("a ready subthread with a background job stays active when its parent moves
 test("an idle thread with a new exchange needs a new review even with an empty draft", async (t) => {
   const editor = await connect();
   const { root } = await editor.request({ type: "projects" });
-  const threadId = await editor.request({
-    type: "newThread",
-    root,
-    provider: "claude",
-    draft: "Trail",
-    parentId: null,
-  });
+  const threadId = await editor.request(newThread(root, { provider: "claude", draft: "Trail" }));
   const { act } = thread(editor, threadId);
   async function send(text: string) {
     const start = editor.views.length;
@@ -197,22 +188,10 @@ test("an idle thread with a new exchange needs a new review even with an empty d
 test("removal requires the original review of this thread, action, attachments and side chats", async () => {
   const editor = await connect();
   const { root } = await editor.request({ type: "projects" });
-  const id = await editor.request({
-    type: "newThread",
-    root,
-    provider: null,
-    parentId: null,
-    draft: "Trail notes",
-  });
+  const id = await editor.request(newThread(root, { draft: "Trail notes" }));
   const edit = thread(editor, id);
   const other = await connect(id);
-  const neighbor = await other.request({
-    type: "newThread",
-    root,
-    provider: null,
-    parentId: null,
-    draft: "Neighbor",
-  });
+  const neighbor = await other.request(newThread(root, { draft: "Neighbor" }));
   const inspect = async (archive = false) => {
     const { review } = await other.request({
       type: "threadImpact",
@@ -284,13 +263,9 @@ test("removal requires the original review of this thread, action, attachments a
 test("a second viewer cannot reuse a settlement after the task list changes", async () => {
   const editor = await connect();
   const { root } = await editor.request({ type: "projects" });
-  const threadId = await editor.request({
-    type: "newThread",
-    parentId: null,
-    provider: "claude",
-    root,
-    draft: "Review routes",
-  });
+  const threadId = await editor.request(
+    newThread(root, { provider: "claude", draft: "Review routes" }),
+  );
   const observer = await connect(threadId);
   const scope = { threadId, root };
   const inspect = async () => {
@@ -344,13 +319,7 @@ test("finished descendants follow only their parent's own organization changes",
   const viewer = await connect();
   const { root } = await viewer.request({ type: "projects" });
   async function create(parentId: string | null, text: string) {
-    const id = await viewer.request({
-      type: "newThread",
-      provider: "claude",
-      parentId,
-      root,
-      draft: text,
-    });
+    const id = await viewer.request(newThread(root, { provider: "claude", parentId, draft: text }));
     if (text !== "Draft") {
       await thread(viewer, id).act({ type: "submit", text });
       await t.waitFor(
@@ -493,15 +462,7 @@ test("finished descendants follow only their parent's own organization changes",
 test("returning a child answer replaces the parent's suggested prompt layout", async (t) => {
   const client = await connect();
   const { root } = await client.request({ type: "projects" });
-  const create = async (parentId: string | null) => {
-    const before = client.views.length;
-    await client.request({ type: "newThread", root, provider: "claude", draft: "", parentId });
-    await t.waitFor(() =>
-      assert.ok(client.views.slice(before).some((v) => v.selected && v.selected !== parentId)),
-    );
-    return client.views.at(-1)!.selected;
-  };
-  const parent = await create(null);
+  const parent = await openThread(t, client, root, { provider: "claude" });
   await thread(client, parent).act({ type: "submit", text: "suggest" });
   const viewer = await connect(parent, true);
   const { act } = thread(viewer, parent);
@@ -516,7 +477,7 @@ test("returning a child answer replaces the parent's suggested prompt layout", a
   assert.ok(suggestion);
   await act({ type: "useSuggestion", id: suggestion.id });
   assert.ok((await connect(parent)).views[0].chat.suggestedDraftId);
-  const child = await create(parent);
+  const child = await openThread(t, client, root, { provider: "claude", parentId: parent });
   await thread(client, child).act({ type: "submit", text: "Child result" });
   const received = (c: RpcClient, id: string, text: string) =>
     c.views.some(
@@ -629,10 +590,7 @@ test("a rejected screenshot pair leaves every attachment and the draft intact", 
   const viewer = await connect();
   const { root } = await viewer.request({ type: "projects" });
   const draft = "Keep the original color.";
-  const prior = viewer.views[0].selected;
-  await viewer.request({ type: "newThread", root, provider: "claude", draft, parentId: null });
-  await t.waitFor(() => assert.notEqual(viewer.views.at(-1)!.selected, prior));
-  const id = viewer.views.at(-1)!.selected;
+  const id = await openThread(t, viewer, root, { provider: "claude", draft });
   const { act } = thread(viewer, id);
   const pair = ["Before.png", "After.png"].map((name) => ({
     name,
@@ -734,17 +692,13 @@ test("blank composers are private until typed in and do not survive a restart", 
   const { root } = await primary.request({ type: "projects" });
   async function create() {
     const index = primary.views.length;
-    await primary.request({
-      type: "newThread",
-      root,
-      provider: "claude",
-      draft: "",
-      parentId: null,
-    });
+    const id = await primary.request(newThread(root, { provider: "claude" }));
     await t.waitFor(() =>
-      assert.ok(primary.views.slice(index).some((v) => v.threads?.[v.selected]?.transient)),
+      assert.ok(
+        primary.views.slice(index).some((v) => v.selected === id && v.threads?.[id]?.transient),
+      ),
     );
-    return primary.views.at(-1)!.selected;
+    return id;
   }
   const blank = await create();
   const draft = await create();
@@ -767,7 +721,7 @@ test("blank composers are private until typed in and do not survive a restart", 
     /another viewer/,
   );
   await assert.rejects(
-    duplicate.request({ type: "newThread", root, provider: "claude", parentId: draft, draft: "" }),
+    duplicate.request(newThread(root, { provider: "claude", parentId: draft })),
     /another viewer/,
   );
   await assert.rejects(
@@ -847,13 +801,7 @@ test("organization survives restart, wakes on new work and signals a completed t
 
 test("Undo restores the exact snooze and refuses another viewer's later edit", async () => {
   const { root } = await primary.request({ type: "projects" });
-  const id = await primary.request({
-    type: "newThread",
-    root,
-    provider: "claude",
-    draft: "Keep this",
-    parentId: null,
-  });
+  const id = await primary.request(newThread(root, { provider: "claude", draft: "Keep this" }));
   const { act } = thread(primary, id);
   const read = async () => (await connect(id)).views[0].threads[id]!;
   const until = Date.now() + 3600000;
@@ -932,13 +880,7 @@ test("Undo restores the exact snooze and refuses another viewer's later edit", a
 
 test("manual unread survives passive visibility and stale bulk reads", async () => {
   const { root } = await primary.request({ type: "projects" });
-  const id = await primary.request({
-    type: "newThread",
-    root,
-    provider: "claude",
-    draft: "Read later",
-    parentId: null,
-  });
+  const id = await primary.request(newThread(root, { provider: "claude", draft: "Read later" }));
   const { act } = thread(primary, id);
   const read = async () => (await connect()).views[0].threads[id]!;
   await act({ type: "setUnread", unread: true });

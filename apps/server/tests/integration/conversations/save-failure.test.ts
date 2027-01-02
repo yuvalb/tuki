@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import {
   connect,
+  newThread,
   primary,
   profileDir,
   requiredChat,
@@ -23,21 +24,11 @@ function contains(client: RpcClient, text: string) {
   );
 }
 
-function newThread() {
-  return primary.request({
-    type: "newThread",
-    provider: "claude",
-    root: profileDir(),
-    draft: "",
-    parentId: null,
-  });
-}
-
 for (const failure of ["busy", "refused"]) {
   test(`a ${failure} final save publishes and persists the agent disconnect`, async (t) => {
     const root = profileDir();
     const gate = join(root, ".hold-disconnect");
-    const id = await newThread();
+    const id = await primary.request(newThread(root, { provider: "claude" }));
     writeFileSync(gate, "");
     await thread(primary, id).act({ type: "submit", text: "disconnect mid-answer" });
     const clients = [await connect(id), await connect(id)];
@@ -97,7 +88,7 @@ for (const failure of ["busy", "refused mid-answer", "refused on completion"]) {
   test(`save ${failure} keeps the answer and queued message recoverable`, async (t) => {
     const root = profileDir();
     const gate = join(root, ".hold-code");
-    const id = await newThread();
+    const id = await primary.request(newThread(root, { provider: "claude" }));
     const { act } = thread(primary, id);
     const submit = (text: string) => act({ type: "submit", text });
     const wait = (check: () => void) => t.waitFor(check, { timeout: 15_000 });

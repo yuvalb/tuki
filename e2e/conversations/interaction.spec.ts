@@ -1,7 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { peer } from "@tuki/testing/paths";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
-import { test } from "../fixtures/scripted-workspace.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
 
 const message = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
 
@@ -125,61 +124,55 @@ test.describe("short phone", () => {
   }
 
   test("approval, queue and a long draft leave room for reading and sending", async ({
-    workspace,
     context,
+    pairPhone,
   }) => {
     const phone = await context.newPage();
-    const { desktop, close } = await openPhone(workspace, phone);
-    try {
-      await desktop.keyboard.press("Control+Comma");
-      await desktop.getByRole("button", { name: "Lab", exact: true }).click();
-      await desktop.getByRole("switch", { name: "Pinned phrases" }).click();
-      await desktop.keyboard.press("Escape");
-      await button(desktop, "Pin a phrase").click();
-      await desktop.getByLabel("Phrase", { exact: true }).fill("Review directions");
-      await button(desktop, "Pin phrase").click();
-      await expect(button(desktop, "New phrase")).toBeVisible();
-      await desktop.keyboard.press("Escape");
-      await expect(button(phone, "Review directions")).toBeVisible();
-      await checkSendSize(phone, "Send message");
-      const live = phone.locator(".turn-announcements");
-      await expect(live).toHaveAttribute("aria-live", "polite");
-      await send(desktop, "approval");
-      await expect(live).toHaveText("Approval needed. Choose an option.");
-      await expect(button(phone, "Allow once")).toBeVisible();
-      for (const viewer of [desktop, phone]) {
-        const approval = viewer.getByRole("group", { name: "Approval required" });
-        const status = approval.getByRole("status");
-        await expect(status).toHaveText("Waiting for approval");
-        await expect(status).toHaveAttribute("aria-live", "off");
-        await expect(viewer.locator(".turn-announcements")).not.toContainText(
-          "Waiting for approval",
-        );
-        await expect(viewer.getByText("Waiting for approval", { exact: true })).toHaveCount(1);
-      }
-      expect(
-        await button(phone, "Allow once").evaluate((el) => el.getBoundingClientRect().height),
-      ).toBeGreaterThanOrEqual(44);
-      await send(desktop, "First");
-      await send(desktop, "Second");
-      await expect(phone.getByText("Second", { exact: true })).toBeVisible();
-      await message(phone).fill("More details\n".repeat(12));
-      const queue = await checkSendSize(phone, "Queue message");
-      await expect(phone.locator(".transcript-scroll")).toBeVisible();
-      await expect(phone.locator(".approval .request-body")).toBeInViewport({ ratio: 1 });
-      await expect(button(phone, "Allow once")).toBeInViewport({ ratio: 1 });
-      // Tap the transparent rim outside the colored circle.
-      await phone.touchscreen.tap(queue.x + 3, queue.y + queue.height / 2);
-      await expect(desktop.locator(".prompt-queue .row span")).toHaveCount(3);
-      await button(phone, "Allow once").tap();
-      await expect(live).not.toContainText("Approval needed");
-      await expect(desktop.getByText(/Received: More details/)).toBeVisible();
-      for (const viewer of [desktop, phone]) {
-        await expect(viewer.getByText("Waiting for approval", { exact: true })).toHaveCount(0);
-      }
-    } finally {
-      await phone.close();
-      await close();
+    const { desktop } = await pairPhone(phone);
+
+    await desktop.keyboard.press("Control+Comma");
+    await desktop.getByRole("button", { name: "Lab", exact: true }).click();
+    await desktop.getByRole("switch", { name: "Pinned phrases" }).click();
+    await desktop.keyboard.press("Escape");
+    await button(desktop, "Pin a phrase").click();
+    await desktop.getByLabel("Phrase", { exact: true }).fill("Review directions");
+    await button(desktop, "Pin phrase").click();
+    await expect(button(desktop, "New phrase")).toBeVisible();
+    await desktop.keyboard.press("Escape");
+    await expect(button(phone, "Review directions")).toBeVisible();
+    await checkSendSize(phone, "Send message");
+    const live = phone.locator(".turn-announcements");
+    await expect(live).toHaveAttribute("aria-live", "polite");
+    await send(desktop, "approval");
+    await expect(live).toHaveText("Approval needed. Choose an option.");
+    await expect(button(phone, "Allow once")).toBeVisible();
+    for (const viewer of [desktop, phone]) {
+      const approval = viewer.getByRole("group", { name: "Approval required" });
+      const status = approval.getByRole("status");
+      await expect(status).toHaveText("Waiting for approval");
+      await expect(status).toHaveAttribute("aria-live", "off");
+      await expect(viewer.locator(".turn-announcements")).not.toContainText("Waiting for approval");
+      await expect(viewer.getByText("Waiting for approval", { exact: true })).toHaveCount(1);
+    }
+    expect(
+      await button(phone, "Allow once").evaluate((el) => el.getBoundingClientRect().height),
+    ).toBeGreaterThanOrEqual(44);
+    await send(desktop, "First");
+    await send(desktop, "Second");
+    await expect(phone.getByText("Second", { exact: true })).toBeVisible();
+    await message(phone).fill("More details\n".repeat(12));
+    const queue = await checkSendSize(phone, "Queue message");
+    await expect(phone.locator(".transcript-scroll")).toBeVisible();
+    await expect(phone.locator(".approval .request-body")).toBeInViewport({ ratio: 1 });
+    await expect(button(phone, "Allow once")).toBeInViewport({ ratio: 1 });
+    // Tap the transparent rim outside the colored circle.
+    await phone.touchscreen.tap(queue.x + 3, queue.y + queue.height / 2);
+    await expect(desktop.locator(".prompt-queue .row span")).toHaveCount(3);
+    await button(phone, "Allow once").tap();
+    await expect(live).not.toContainText("Approval needed");
+    await expect(desktop.getByText(/Received: More details/)).toBeVisible();
+    for (const viewer of [desktop, phone]) {
+      await expect(viewer.getByText("Waiting for approval", { exact: true })).toHaveCount(0);
     }
   });
 });

@@ -18,6 +18,7 @@ import {
   connect,
   createRpcProfile,
   latestChat,
+  openThread,
   primary,
   rejectUnauthenticated,
   request,
@@ -298,15 +299,7 @@ test("each account shares through its own folder and leaves nothing behind", asy
   // The Contexts tab follows the thread's account, including links between accounts.
   await request({ type: "preferences", changes: { labContexts: true } });
   const viewer = await connect();
-  await viewer.request({
-    type: "newThread",
-    provider: work,
-    root,
-    draft: "",
-    parentId: null,
-  });
-  await t.waitFor(() => assert.notEqual(viewer.views.at(-1)!.selected, viewer.views[0].selected));
-  const threadId = viewer.views.at(-1)!.selected;
+  const threadId = await openThread(t, viewer, root, { provider: work });
   const catalog = await viewer.request({
     type: "contexts",
     threadId,
@@ -506,9 +499,7 @@ for (const version of ["v1", "v2"]) {
     assert.ok(account?.folder);
     assert.notEqual(account.folder, sent.codexHome);
     const shared = await request(sync(await review(), [], [studio]));
-    await request({ type: "newThread", root, provider: studio, draft: "", parentId: null });
-    await t.waitFor(() => assert.notEqual(primary.views.at(-1)!.selected, threadId));
-    const added = primary.views.at(-1)!.selected;
+    const added = await openThread(t, primary, root, { provider: studio });
     const target = thread(primary, added);
     await target.act({ type: "connect" });
     await t.waitFor(

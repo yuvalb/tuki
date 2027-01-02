@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import {
   useServer,
   connect,
+  newThread,
   primary,
   request,
   requiredChat,
@@ -1263,13 +1264,7 @@ test("issue drafts keep one linked unsent thread across viewers and restarts", a
 test("linking an empty composer makes it available for issue drafts", async () => {
   const threadId = primary.views[0].selected;
   const web = await connect(threadId, true);
-  const blank = await web.request({
-    type: "newThread",
-    root: folder,
-    provider: null,
-    draft: "",
-    parentId: null,
-  });
+  const blank = await web.request(newThread(folder));
   assert.equal((await connect(threadId)).views[0].threads[blank], undefined);
   const detail = await github(threadId, { type: "read", kind: "issue", id: "7" });
   assert.ok(detail.issueRevision);

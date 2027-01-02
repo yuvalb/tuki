@@ -3,8 +3,8 @@ import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { peer } from "@tuki/testing/paths";
-import { openPhone } from "../fixtures/phone-browser.ts";
-import { shownPath, test } from "../fixtures/scripted-workspace.ts";
+import { test } from "../fixtures/phone-browser.ts";
+import { shownPath } from "../fixtures/scripted-workspace.ts";
 
 const button = (scope: Page | Locator, name: string | RegExp) =>
   scope.getByRole("button", { name, exact: true });
@@ -157,40 +157,36 @@ test.describe("Account changes on a paired phone", () => {
   test.use({ ignoreHTTPSErrors: true, hasTouch: true, viewport: { width: 320, height: 640 } });
 
   test("the open thread follows its first account through a rename and removal of its neighbor", async ({
-    workspace,
     context,
+    pairPhone,
   }) => {
     const phone = await context.newPage();
-    const { desktop, close } = await openPhone(workspace, phone);
-    try {
-      const label = headerAccount(phone);
-      await expect(label).toHaveCount(0);
-      await openProviders(desktop);
-      const dialog = await openAddAccount(desktop);
-      await dialog.getByLabel("Name").fill("Work");
-      await dialog.getByRole("button", { name: "Add and sign in" }).click();
-      await expect(dialog.getByRole("heading")).toHaveText("Claude Code · Work account");
-      await dialog.getByRole("button", { name: "Close", exact: true }).click();
-      await expect(label).toHaveText("Default");
+    const { desktop } = await pairPhone(phone);
 
-      const codexDefault = button(card(desktop, "Codex"), "Manage Default");
-      await expect(codexDefault).toBeVisible();
-      await manage(desktop, "Default", "Rename");
-      await dialog.getByLabel("Name").fill("Personal");
-      await dialog.getByRole("button", { name: "Save" }).click();
-      await expect(label).toHaveText("Personal");
-      await expect(codexDefault).toBeVisible();
-      await expect(button(phone, "Thread options")).toBeInViewport({ ratio: 1 });
+    const label = headerAccount(phone);
+    await expect(label).toHaveCount(0);
+    await openProviders(desktop);
+    const dialog = await openAddAccount(desktop);
+    await dialog.getByLabel("Name").fill("Work");
+    await dialog.getByRole("button", { name: "Add and sign in" }).click();
+    await expect(dialog.getByRole("heading")).toHaveText("Claude Code · Work account");
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(label).toHaveText("Default");
 
-      await manage(desktop, "Work", "Remove account");
-      await dialog.getByRole("button", { name: "Remove account" }).click();
-      await expect(card(desktop).getByRole("listitem")).toHaveCount(1);
-      await expect(label).toHaveCount(0);
-      await expect(button(phone, "Thread options")).toBeVisible();
-    } finally {
-      await phone.close();
-      await close();
-    }
+    const codexDefault = button(card(desktop, "Codex"), "Manage Default");
+    await expect(codexDefault).toBeVisible();
+    await manage(desktop, "Default", "Rename");
+    await dialog.getByLabel("Name").fill("Personal");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(label).toHaveText("Personal");
+    await expect(codexDefault).toBeVisible();
+    await expect(button(phone, "Thread options")).toBeInViewport({ ratio: 1 });
+
+    await manage(desktop, "Work", "Remove account");
+    await dialog.getByRole("button", { name: "Remove account" }).click();
+    await expect(card(desktop).getByRole("listitem")).toHaveCount(1);
+    await expect(label).toHaveCount(0);
+    await expect(button(phone, "Thread options")).toBeVisible();
   });
 });
 

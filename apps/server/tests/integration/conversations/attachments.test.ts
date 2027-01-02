@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   connect,
   latestChat,
+  newThread,
   primary,
   profileDir,
   restartAfter,
@@ -82,16 +83,9 @@ test("only a complete upload from this viewer can attach, with bounded snapshots
 
 test("a shared copy survives restart, changes independently and is discarded on removal", async () => {
   const { root } = await primary.request({ type: "projects" });
-  const create = () =>
-    primary.request({
-      type: "newThread",
-      root,
-      provider: "claude",
-      draft: "Inspect the survey",
-      parentId: null,
-    });
-  const targetId = await create();
-  const id = await create();
+  const create = newThread(root, { provider: "claude", draft: "Inspect the survey" });
+  const targetId = await primary.request(create);
+  const id = await primary.request(create);
   const { act } = thread(primary, id);
   const uploadId = randomUUID(),
     name = "survey.csv",
@@ -146,13 +140,9 @@ test("a shared copy survives restart, changes independently and is discarded on 
 
 async function uploadedDraft() {
   const { root } = await primary.request({ type: "projects" });
-  const id = await primary.request({
-    type: "newThread",
-    root,
-    provider: "claude",
-    draft: "Read the survey",
-    parentId: null,
-  });
+  const id = await primary.request(
+    newThread(root, { provider: "claude", draft: "Read the survey" }),
+  );
   const { act } = thread(primary, id);
   const uploadId = randomUUID();
   const name = "survey.csv";
@@ -221,13 +211,7 @@ test("restart finishes an interrupted discard and preserves an upload restored b
 
 test("denial arrives before one follow-up and a stale viewer cannot repeat it", async (t) => {
   const { root } = await primary.request({ type: "projects" });
-  const id = await primary.request({
-    type: "newThread",
-    root,
-    provider: "claude",
-    draft: "",
-    parentId: null,
-  });
+  const id = await primary.request(newThread(root, { provider: "claude" }));
   const { act } = thread(primary, id);
   await act({ type: "submit", text: "approval" });
   await t.waitFor(() => assert.ok(latestChat(primary, id)?.permissions[0]), {

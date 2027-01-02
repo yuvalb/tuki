@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import type { ScriptedWorkspace } from "./scripted-workspace.ts";
+import { test as base, type ScriptedWorkspace } from "./scripted-workspace.ts";
 import { peer } from "@tuki/testing/paths";
 
 // The test proxy terminates TLS just like a private HTTPS reverse proxy.
@@ -70,7 +70,12 @@ export async function proxyTo(port: number) {
   }
 }
 export const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-export async function openPairingHost(workspace: Pick<ScriptedWorkspace, "open">) {
+type HostOptions = { script?: `${string}.ts`; env?: Record<string, string> };
+
+export async function openPairingHost(
+  workspace: Pick<ScriptedWorkspace, "open">,
+  { script = peer, env }: HostOptions = {},
+) {
   const listener = tcp().listen(0, "127.0.0.1");
   await once(listener, "listening");
   const port = (listener.address() as AddressInfo).port;
@@ -78,7 +83,8 @@ export async function openPairingHost(workspace: Pick<ScriptedWorkspace, "open">
   await once(listener, "close");
   const { origin, close } = await proxyTo(port);
   try {
-    const desktop = await workspace.open(peer, {
+    const desktop = await workspace.open(script, {
+      ...env,
       TUKI_REMOTE_PORT: String(port),
       TUKI_REMOTE_ORIGIN: origin,
     });
@@ -88,8 +94,12 @@ export async function openPairingHost(workspace: Pick<ScriptedWorkspace, "open">
     throw e;
   }
 }
-export async function openPhone(workspace: Pick<ScriptedWorkspace, "open">, phone: Page) {
-  const { desktop, origin, close } = await openPairingHost(workspace);
+export async function openPhone(
+  workspace: Pick<ScriptedWorkspace, "open">,
+  phone: Page,
+  options?: HostOptions,
+) {
+  const { desktop, origin, close } = await openPairingHost(workspace, options);
   try {
     await button(desktop, "Settings").click();
     await desktop.getByRole("button", { name: "Clients", exact: true }).click();
@@ -117,6 +127,37 @@ export async function openPhone(workspace: Pick<ScriptedWorkspace, "open">, phon
     throw e;
   }
 }
+
+// Register teardown before the scenario runs. A failed pairing closes its own proxy.
+export const test = base.extend<{
+  isolatedPhone: Page;
+  pairPhone: (page: Page, options?: HostOptions) => Promise<{ desktop: Page; origin: string }>;
+}>({
+  isolatedPhone: async ({ browser }, use) => {
+    const phone = await browser.newPage({
+      ignoreHTTPSErrors: true,
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+    });
+    try {
+      await use(phone);
+    } finally {
+      await phone.close();
+    }
+  },
+  pairPhone: async ({ workspace }, use) => {
+    let host: Awaited<ReturnType<typeof openPhone>> | undefined;
+    try {
+      await use(async (phone, options) => {
+        if (host) throw new Error("This workspace already has a paired phone host.");
+        host = await openPhone(workspace, phone, options);
+        return { desktop: host.desktop, origin: host.origin };
+      });
+    } finally {
+      await host?.close();
+    }
+  },
+});
 
 export async function copyPairingLink(desktop: Page) {
   // Don't put even a short-lived fixture link on the OS clipboard.

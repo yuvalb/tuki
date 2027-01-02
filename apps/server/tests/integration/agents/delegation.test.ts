@@ -13,6 +13,8 @@ import {
   connect,
   latestChat,
   requiredChat,
+  waitForWorkspaceTools,
+  openThread,
   thread,
   restartAfter,
 } from "@tuki/testing/workspace-rpc";
@@ -183,24 +185,10 @@ test("archiving an ancestor leaves a subthread waiting on its delegation active"
 async function parent(t: TestContext, project?: string, parentId: string | null = null) {
   const client = await connect();
   const { root } = await client.request({ type: "projects" });
-  await client.request({
-    type: "newThread",
-    root: project ?? root,
-    provider: "claude",
-    draft: "",
-    parentId,
-  });
-  const ready = () =>
-    client.views.find((v) => v.selected !== client.views[0].selected && v.chat?.workspaceTools);
-  await t.waitFor(() => assert.ok(ready()), { timeout: 15000 });
-  const initial = ready();
-  assert.ok(initial?.chat?.workspaceTools);
-  // Writes are refused until the connection reports its settings.
-  await t.waitFor(() => assert.ok(latestChat(client, initial.selected)?.options.length), {
-    timeout: 15000,
-  });
-  const agent = thread(client, initial.selected);
-  await agent.access(true, initial.chat.workspaceTools.revision);
+  const id = await openThread(t, client, project ?? root, { provider: "claude", parentId });
+  const tools = await waitForWorkspaceTools(t, client, id);
+  const agent = thread(client, id);
+  await agent.access(true, tools.revision);
   return agent;
 }
 
@@ -1750,15 +1738,7 @@ test("a v2 parent losing its automatic prompt acknowledgement grants no retry au
       env: { TUKI_TEST_WAKE_LOG: log },
     },
   });
-  await client.request({
-    type: "newThread",
-    root,
-    provider,
-    draft: "",
-    parentId: null,
-  });
-  await t.waitFor(() => assert.notEqual(client.views.at(-1)!.selected, client.views[0].selected));
-  const p = thread(client, client.views.at(-1)!.selected);
+  const p = thread(client, await openThread(t, client, root, { provider }));
   await p.act({ type: "connect" });
   const chat = () => requiredChat(client, p.threadId);
   await t.waitFor(() => assert.ok(chat()?.workspaceTools), { timeout: 15000 });

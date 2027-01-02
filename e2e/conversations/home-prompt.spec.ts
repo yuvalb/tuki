@@ -1,8 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { basename } from "node:path";
 import { peer } from "@tuki/testing/paths";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
-import { test } from "../fixtures/scripted-workspace.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
 
 test.use({ ignoreHTTPSErrors: true, trace: "off" });
 
@@ -183,40 +182,29 @@ test("a pending or rejected open keeps the Home copy", async ({ workspace, page 
 });
 
 test("paired Home warns on touch reload and drops private text on revocation", async ({
-  workspace,
-  browser,
+  pairPhone,
+  isolatedPhone: phone,
 }) => {
-  const phone = await browser.newPage({
-    hasTouch: true,
-    ignoreHTTPSErrors: true,
-    viewport: { width: 390, height: 844 },
-  });
-  const { desktop, close } = await openPhone(workspace, phone);
-  try {
-    await toggleHome(desktop, true);
-    await button(phone, "Threads").tap();
-    await button(phone, "Home").tap();
-    await prompt(phone).tap();
-    await prompt(phone).fill(text);
-    await project(phone).selectOption("");
-    await cancelReload(phone);
-    await expect(prompt(phone)).toHaveValue(text);
-    await expect(project(phone)).toHaveValue("");
-    await button(phone, "Back to chat").tap();
-    await button(phone, "Threads").tap();
-    await edits(phone).tap();
-    await expect(phone.getByRole("textbox", { name: "Home prompt · No Project" })).toHaveValue(
-      text,
-    );
-    await button(desktop, "Settings").click();
-    await desktop.getByRole("button", { name: "Clients", exact: true }).click();
-    await button(desktop, "Revoke").click();
-    await button(desktop, "Confirm revoke").click();
-    await expect(phone.getByText("Access was revoked. Pair again to continue.")).toBeVisible();
-    expect(await canLeave(phone)).toBe(true);
-    await expect(edits(phone)).toHaveCount(0);
-  } finally {
-    await phone.close();
-    await close();
-  }
+  const { desktop } = await pairPhone(phone);
+
+  await toggleHome(desktop, true);
+  await button(phone, "Threads").tap();
+  await button(phone, "Home").tap();
+  await prompt(phone).tap();
+  await prompt(phone).fill(text);
+  await project(phone).selectOption("");
+  await cancelReload(phone);
+  await expect(prompt(phone)).toHaveValue(text);
+  await expect(project(phone)).toHaveValue("");
+  await button(phone, "Back to chat").tap();
+  await button(phone, "Threads").tap();
+  await edits(phone).tap();
+  await expect(phone.getByRole("textbox", { name: "Home prompt · No Project" })).toHaveValue(text);
+  await button(desktop, "Settings").click();
+  await desktop.getByRole("button", { name: "Clients", exact: true }).click();
+  await button(desktop, "Revoke").click();
+  await button(desktop, "Confirm revoke").click();
+  await expect(phone.getByText("Access was revoked. Pair again to continue.")).toBeVisible();
+  expect(await canLeave(phone)).toBe(true);
+  await expect(edits(phone)).toHaveCount(0);
 });

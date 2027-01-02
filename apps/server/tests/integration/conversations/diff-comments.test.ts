@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
   connect,
+  newThread,
   primary,
   profileDir,
   restartAfter,
@@ -66,13 +67,7 @@ test("reviewing a diff cannot replace another viewer's text, drop attachments or
 
 test("diff comment receipts survive restart, changed drafts and mixed retries", async () => {
   const { root } = await primary.request({ type: "projects" });
-  const id = await primary.request({
-    type: "newThread",
-    root,
-    provider: null,
-    draft: "Notes",
-    parentId: null,
-  });
+  const id = await primary.request(newThread(root, { draft: "Notes" }));
   const reviewer = thread(await connect(id), id);
   const editor = thread(await connect(id), id);
   const first = {
@@ -143,13 +138,7 @@ test("diff comment receipts survive restart, changed drafts and mixed retries", 
 
 test("plan comment receipts survive restart and preserve another viewer's changes", async () => {
   const { root } = await primary.request({ type: "projects" });
-  const id = await primary.request({
-    type: "newThread",
-    root,
-    provider: null,
-    draft: "Notes",
-    parentId: null,
-  });
+  const id = await primary.request(newThread(root, { draft: "Notes" }));
   const reviewer = thread(await connect(id), id);
   const editor = thread(await connect(id), id);
   const first = {
@@ -259,13 +248,7 @@ test("plan comment receipts survive restart and preserve another viewer's change
 test("browser feedback saves every crop with the notes or rolls back the entire batch", async () => {
   const { root } = await primary.request({ type: "projects" });
   const draft = "Keep the route";
-  const id = await primary.request({
-    type: "newThread",
-    root,
-    provider: null,
-    draft,
-    parentId: null,
-  });
+  const id = await primary.request(newThread(root, { draft }));
   const reviewer = thread(await connect(id), id);
   const editor = thread(await connect(id), id);
   const read = async () => (await connect(id)).views[0];

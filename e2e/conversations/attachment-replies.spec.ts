@@ -2,8 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { crc32 } from "node:zlib";
 import { mkdir, open, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { test } from "../fixtures/scripted-workspace.ts";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
 
 test.use({ ignoreHTTPSErrors: true, hasTouch: true });
 const message = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
@@ -11,66 +10,64 @@ const message = (page: Page) => page.getByRole("textbox", { name: "Message", exa
 test("a large desktop archive and a phone spreadsheet open at the adapter", async ({
   workspace,
   page: phone,
+  pairPhone,
 }, info) => {
   test.setTimeout(300_000);
   await phone.setViewportSize({ width: 390, height: 844 });
-  const { desktop, close } = await openPhone(workspace, phone);
+  const { desktop } = await pairPhone(phone);
+
+  const archive = join(workspace.dir, "sample.zip");
+  const size = 200 * 1024 * 1024;
+  const handle = await open(archive, "wx");
   try {
-    const archive = join(workspace.dir, "sample.zip");
-    const size = 200 * 1024 * 1024;
-    const handle = await open(archive, "wx");
-    try {
-      // A valid, uncompressed ZIP with a sparse zero-filled entry. Hash a
-      // bounded buffer so the fixture itself never allocates the whole file.
-      const name = Buffer.from("data.bin");
-      const length = size - 30 - 46 - 22 - 2 * name.length;
-      const zeros = Buffer.alloc(1024 * 1024);
-      let crc = 0;
-      for (let n = length; n > 0; n -= zeros.length) crc = crc32(zeros.subarray(0, n), crc);
-      const header = Buffer.alloc(30);
-      header.writeUInt32LE(0x04034b50);
-      header.writeUInt16LE(20, 4);
-      header.writeUInt32LE(crc, 14);
-      header.writeUInt32LE(length, 18);
-      header.writeUInt32LE(length, 22);
-      header.writeUInt16LE(name.length, 26);
-      await handle.write(Buffer.concat([header, name]));
-      const central = Buffer.alloc(46);
-      central.writeUInt32LE(0x02014b50);
-      central.writeUInt16LE(20, 4);
-      header.copy(central, 6, 4);
-      const end = Buffer.alloc(22);
-      end.writeUInt32LE(0x06054b50);
-      end.writeUInt16LE(1, 8);
-      end.writeUInt16LE(1, 10);
-      end.writeUInt32LE(central.length + name.length, 12);
-      const start = header.length + name.length + length;
-      end.writeUInt32LE(start, 16);
-      const tail = Buffer.concat([central, name, end]);
-      await handle.write(tail, 0, tail.length, start);
-    } finally {
-      await handle.close();
-    }
-    await desktop.locator('.compose-tools input[type="file"]').setInputFiles(archive);
-    await expect(button(desktop, "Cancel upload batch, sample.zip")).toBeVisible();
-    await desktop.locator(".attachments").screenshot({ path: info.outputPath("upload.png") });
-    await expect(button(desktop, "Remove attachment, sample.zip")).toBeVisible({
-      timeout: 240_000,
-    });
-    await message(desktop).fill("Inspect uploaded file");
-    await message(desktop).press("Enter");
-    await expect(phone.getByText("Opened .zip " + size + " 80 0")).toBeVisible({ timeout: 30_000 });
-    const data = Buffer.from("area,depth\nnorth,2\n");
-    await phone
-      .locator('.compose-tools input[type="file"]')
-      .setInputFiles({ name: "survey.csv", mimeType: "text/csv", buffer: data });
-    await expect(button(desktop, "Remove attachment, survey.csv")).toBeVisible();
-    await message(phone).fill("Inspect uploaded file");
-    await button(phone, "Send message").tap();
-    await expect(desktop.getByText("Opened .csv " + data.length + " 97 10")).toBeVisible();
+    // A valid, uncompressed ZIP with a sparse zero-filled entry. Hash a
+    // bounded buffer so the fixture itself never allocates the whole file.
+    const name = Buffer.from("data.bin");
+    const length = size - 30 - 46 - 22 - 2 * name.length;
+    const zeros = Buffer.alloc(1024 * 1024);
+    let crc = 0;
+    for (let n = length; n > 0; n -= zeros.length) crc = crc32(zeros.subarray(0, n), crc);
+    const header = Buffer.alloc(30);
+    header.writeUInt32LE(0x04034b50);
+    header.writeUInt16LE(20, 4);
+    header.writeUInt32LE(crc, 14);
+    header.writeUInt32LE(length, 18);
+    header.writeUInt32LE(length, 22);
+    header.writeUInt16LE(name.length, 26);
+    await handle.write(Buffer.concat([header, name]));
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50);
+    central.writeUInt16LE(20, 4);
+    header.copy(central, 6, 4);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50);
+    end.writeUInt16LE(1, 8);
+    end.writeUInt16LE(1, 10);
+    end.writeUInt32LE(central.length + name.length, 12);
+    const start = header.length + name.length + length;
+    end.writeUInt32LE(start, 16);
+    const tail = Buffer.concat([central, name, end]);
+    await handle.write(tail, 0, tail.length, start);
   } finally {
-    await close();
+    await handle.close();
   }
+  await desktop.locator('.compose-tools input[type="file"]').setInputFiles(archive);
+  await expect(button(desktop, "Cancel upload batch, sample.zip")).toBeVisible();
+  await desktop.locator(".attachments").screenshot({ path: info.outputPath("upload.png") });
+  await expect(button(desktop, "Remove attachment, sample.zip")).toBeVisible({
+    timeout: 240_000,
+  });
+  await message(desktop).fill("Inspect uploaded file");
+  await message(desktop).press("Enter");
+  await expect(phone.getByText("Opened .zip " + size + " 80 0")).toBeVisible({ timeout: 30_000 });
+  const data = Buffer.from("area,depth\nnorth,2\n");
+  await phone
+    .locator('.compose-tools input[type="file"]')
+    .setInputFiles({ name: "survey.csv", mimeType: "text/csv", buffer: data });
+  await expect(button(desktop, "Remove attachment, survey.csv")).toBeVisible();
+  await message(phone).fill("Inspect uploaded file");
+  await button(phone, "Send message").tap();
+  await expect(desktop.getByText("Opened .csv " + data.length + " 97 10")).toBeVisible();
 });
 
 test("the folder picker inserts a reference without uploading the project", async ({

@@ -904,7 +904,7 @@ test("Moon selects the required checks from the actual PR diff", (t) => {
         ...(web ? ["web:test-startup"] : []),
         ...(web || rpc.includes(name) ? ["cli:test-startup"] : []),
         "desktop:test-startup",
-        ...(name === "viewer" ? ["testing:test-resume"] : []),
+        ...(name === "viewer" || name === "threads" ? ["testing:test-resume"] : []),
         ...(name === "server-environment" ? ["testing:test-resume", "e2e:test-resume"] : []),
         "web:integration mobile:integration server:integration-agents server:integration-pairing server:integration-workflows",
       ].join(" "),

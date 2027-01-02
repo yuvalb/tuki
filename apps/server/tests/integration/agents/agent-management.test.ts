@@ -11,6 +11,7 @@ import {
   useServer,
   connect,
   latestChat,
+  openThread,
   primary,
   request,
   restartAfter,
@@ -225,15 +226,7 @@ test("a cold agent confirms the saved model before the first prompt", async (t) 
     changes: { provider: id, defaultModel: "other" },
   });
   const viewer = await connect();
-  await viewer.request({
-    type: "newThread",
-    root,
-    provider: null,
-    draft: "First",
-    parentId: null,
-  });
-  await t.waitFor(() => assert.notEqual(viewer.views.at(-1)!.selected, viewer.views[0].selected));
-  const threadId = viewer.views.at(-1)!.selected;
+  const threadId = await openThread(t, viewer, root, { draft: "First" });
   const { act } = thread(viewer, threadId);
   await request({ type: "preferences", changes: { provider: "claude" } });
   assert.equal((await connect()).views[0].preferences.defaultModel, undefined);
@@ -260,15 +253,7 @@ test("a cold agent confirms the saved model before the first prompt", async (t) 
   await act({ type: "disconnect" });
 
   await request({ type: "setProjectProvider", root, provider: id, model: "unavailable" });
-  await viewer.request({
-    type: "newThread",
-    root,
-    provider: null,
-    draft: "Do not send on another model",
-    parentId: null,
-  });
-  await t.waitFor(() => assert.notEqual(viewer.views.at(-1)!.selected, threadId));
-  const second = viewer.views.at(-1)!.selected;
+  const second = await openThread(t, viewer, root, { draft: "Do not send on another model" });
   const { act: retry } = thread(viewer, second);
   const start = viewer.views.length;
   await t.waitFor(() => assert.match(latestChat(viewer, second)?.modelError ?? "", /model/i), {
@@ -296,9 +281,7 @@ test("live sessions and schedules block removal, disconnected history survives a
   });
   await request({ type: "setProjectProvider", root, provider: id });
   const other = await connect();
-  await other.request({ type: "newThread", provider: id, root, draft: "", parentId: null });
-  await t.waitFor(() => assert.notEqual(other.views.at(-1)!.selected, other.views[0].selected));
-  const threadId = other.views.at(-1)!.selected;
+  const threadId = await openThread(t, other, root, { provider: id });
   const { act } = thread(other, threadId);
   await act({ type: "connect" });
   await t.waitFor(() => assert.equal(other.views.findLast((v) => v.chat)?.chat?.status, "ready"), {
@@ -455,16 +438,10 @@ test("local providers require opt-in and keep their identity after restart", asy
       assert.ok(web.views.findLast((v) => v.agents)?.agents?.some((a) => a.id === id)),
     );
     if (id === "codex") {
-      await web.request({
-        type: "newThread",
-        root,
-        provider: null,
-        parentId: null,
-        draft: "Implicit default",
-      });
+      const created = await openThread(t, web, root, { draft: "Implicit default" });
       await t.waitFor(() =>
         assert.equal(
-          web.views.findLast((v) => v.threads)?.threads?.[web.views.at(-1)!.selected]?.provider,
+          web.views.findLast((v) => v.threads?.[created])?.threads?.[created]?.provider,
           "codex",
         ),
       );

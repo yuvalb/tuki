@@ -5,6 +5,7 @@ import { startPhoneHost } from "@tuki/testing/phone-host";
 import {
   useServer,
   connect,
+  openThread,
   primary,
   requiredChat,
   thread,
@@ -112,9 +113,7 @@ test("desktop, web and a paired phone share timing for selected and watched thre
   assert.equal(summary.more, true);
   assert.deepEqual(summary.totals, profile.totals);
   const { root } = await web.request({ type: "projects" });
-  await web.request({ type: "newThread", provider: "claude", root, draft: "", parentId: null });
-  await t.waitFor(() => assert.notEqual(web.views.at(-1)!.selected, threadId));
-  const other = web.views.at(-1)!.selected;
+  const other = await openThread(t, web, root, { provider: "claude" });
   await assert.rejects(web.request(page), /Select this conversation/);
   await assert.rejects(
     phone.request({ ...page, threadId: other }),
@@ -161,10 +160,7 @@ test("desktop, web and a paired phone share timing for selected and watched thre
 
 test("the timeline sends at most 50 turns and expands only the requested turn", async (t) => {
   const { root } = await primary.request({ type: "projects" });
-  const previous = primary.views.at(-1)!.selected;
-  await primary.request({ type: "newThread", root, provider: "claude", draft: "", parentId: null });
-  await t.waitFor(() => assert.notEqual(primary.views.at(-1)!.selected, previous));
-  const threadId = primary.views.at(-1)!.selected;
+  const threadId = await openThread(t, primary, root, { provider: "claude" });
   const { act } = thread(primary, threadId);
   await primary.request({ type: "preferences", changes: { labThreadProfiler: true } });
   const prompts = Array.from({ length: 51 }, (_, index) => "Check item " + index);

@@ -1,3 +1,4 @@
+import { observeRequest, requestMessage } from "../observeRequest";
 import { BranchHistory } from "./BranchHistory";
 import { Conflicts } from "./Conflicts";
 import "./workspace.css";
@@ -130,18 +131,16 @@ function RepositoryActions({
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     if (cloneOnly) return;
-    let current = true;
-    void host.platform.remote
-      .request({ type: "repository", root, target, action: { type: "inspect" } })
-      .then((result) => {
-        if (current) setInfo(result);
-      })
-      .catch((reason: Error) => {
-        if (current) setError((previous) => previous || reason.message);
-      });
-    return () => {
-      current = false;
-    };
+    return observeRequest(
+      host.platform.remote.request({
+        type: "repository",
+        root,
+        target,
+        action: { type: "inspect" },
+      }),
+      setInfo,
+      (reason) => setError((previous) => previous || requestMessage(reason)),
+    );
   }, [root, target, cloneOnly, refresh]);
 
   function change(operation: GitOperation, label: string, detail: string) {

@@ -7,6 +7,7 @@ import {
   restartAfter,
   connect,
   requiredChat,
+  newThread,
   primary,
   thread,
   type RpcClient,
@@ -61,8 +62,9 @@ test("shared approvals, stable queue identity and small draft patches", async (t
   );
   assert.deepEqual((await connect(threadId)).views[0].chat.permissions, waiting.chat?.permissions);
   const { root } = await primary.request({ type: "projects" });
-  await second.request({ type: "newThread", root, provider: "claude", draft: "", parentId: null });
-  const switched = await waitFor(second, (v) => v.selected !== threadId);
+  const otherId = await second.request(newThread(root, { provider: "claude" }));
+  assert.notEqual(otherId, threadId);
+  const switched = await waitFor(second, (v) => v.selected === otherId);
   assert.equal(switched.chat?.permissions.length, 0);
   await assert.rejects(thread(second, threadId).act({ type: "deleteThread" }), /Stop this turn/);
   // A single broadcast can cover both edits. The sender still needs the clear
@@ -229,13 +231,7 @@ test("one ordinary edit wins a shared revision and survives restart", async () =
 
 test("a side draft save cannot replace its parent's pending Send receipt", async (t) => {
   const { root } = await primary.request({ type: "projects" });
-  const id = await primary.request({
-    type: "newThread",
-    root,
-    provider: "claude",
-    parentId: null,
-    draft: "Start",
-  });
+  const id = await primary.request(newThread(root, { provider: "claude", draft: "Start" }));
   const parent = thread(primary, id);
   const side = await primary.request({
     type: "newSideChat",

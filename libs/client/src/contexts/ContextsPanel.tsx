@@ -1,3 +1,4 @@
+import { observeRequest, requestMessage } from "../observeRequest";
 import { useEffect, useState } from "react";
 import { ChevronRight, RefreshCw, Search } from "lucide-react";
 import type { ContextCatalog, ContextEntry, ContextPreview, SlashCommand } from "@tuki/protocol";
@@ -56,18 +57,11 @@ function ContextDetails({
   const [error, setError] = useState("");
   useEffect(() => {
     if (!id) return;
-    let current = true;
-    void host.platform.remote
-      .request({ type: "readContext", threadId, provider, id })
-      .then((data) => {
-        if (current) setPreview(data);
-      })
-      .catch((err: Error) => {
-        if (current) setError(err.message);
-      });
-    return () => {
-      current = false;
-    };
+    return observeRequest(
+      host.platform.remote.request({ type: "readContext", threadId, provider, id }),
+      setPreview,
+      (err) => setError(requestMessage(err)),
+    );
   }, [id, threadId, provider]);
 
   return (
@@ -131,18 +125,11 @@ export function ContextsPanel({ thread, onDraft }: { thread: Thread; onDraft?: (
     setOpened(undefined);
     setError("");
     if (disconnected) return;
-    let current = true;
-    void host.platform.remote
-      .request({ type: "contexts", threadId, provider })
-      .then((data) => {
-        if (current) setCatalog(data);
-      })
-      .catch((err: Error) => {
-        if (current) setError(err.message);
-      });
-    return () => {
-      current = false;
-    };
+    return observeRequest(
+      host.platform.remote.request({ type: "contexts", threadId, provider }),
+      setCatalog,
+      (err) => setError(requestMessage(err)),
+    );
   }, [threadId, provider, revision, disconnected, setup?.instructions, setup?.replace, refresh]);
 
   if (disconnected)

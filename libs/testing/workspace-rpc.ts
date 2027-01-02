@@ -16,5 +16,12 @@ export {
   setupTarget,
   rejectUnauthenticated,
 } from "./server.ts";
-export { latestChat, requiredChat, thread } from "./threads.ts";
+export {
+  latestChat,
+  newThread,
+  openThread,
+  requiredChat,
+  thread,
+  waitForWorkspaceTools,
+} from "./threads.ts";
 export { backup, readWorkspace, applyGitAction } from "./workspace.ts";

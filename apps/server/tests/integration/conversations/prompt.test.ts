@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { answers, start, sendCommand, waitForPrompts } from "./prompt-harness.ts";
+import { newThread } from "@tuki/testing/workspace-rpc";
 
 test("a view patch and an unrelated reply cannot hide a rejection in the same read", async () => {
   let reply: object = { error: "stale ticket" };
@@ -845,13 +846,9 @@ test("an interrupted subthread stays available for recovery when its parent move
   const owner = await w.otherViewer();
   const parent = owner.initial.selected;
   owner.close();
-  const child = await w.command({
-    type: "newThread",
-    provider: "claude",
-    root: w.workspace,
-    parentId: parent,
-    draft: "First turn",
-  });
+  const child = await w.command(
+    newThread(w.workspace, { provider: "claude", parentId: parent, draft: "First turn" }),
+  );
   assert.ok(typeof child === "string");
   await w.open(child);
   await w.submit("First turn");

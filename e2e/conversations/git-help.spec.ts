@@ -2,8 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { test as base } from "../fixtures/scripted-workspace.ts";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
+import { button, test as base } from "../fixtures/phone-browser.ts";
 
 const message = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
 
@@ -47,73 +46,62 @@ const test = base.extend<{
     prompts: () => Promise<unknown[]>;
   };
 }>({
-  tracked: async ({ workspace, page: web, browser }, use) => {
+  tracked: async ({ workspace, page: web, pairPhone, isolatedPhone: phone }, use) => {
     const atlas = join(workspace.dir, "Atlas");
     const east = join(workspace.dir, "East", "Orchard");
     const west = join(workspace.dir, "West", "Orchard");
     const log = join(workspace.dir, "prompts");
     for (const folder of [atlas, east, west]) runGit(workspace.dir, "init", "-qb", "main", folder);
-    const phone = await browser.newPage({
-      hasTouch: true,
-      ignoreHTTPSErrors: true,
-      viewport: { width: 320, height: 640 },
+    await phone.setViewportSize({ width: 320, height: 640 });
+    const { desktop } = await pairPhone(phone, {
+      script: "suggestions.ts",
+      env: { TUKI_TEST_SUGGESTIONS: log },
     });
-    const { desktop, close } = await openPhone(
-      {
-        open: (_, options) =>
-          workspace.open("suggestions.ts", { ...options, TUKI_TEST_SUGGESTIONS: log }),
-      },
-      phone,
-    );
-    try {
-      async function open(root: string) {
-        await web.keyboard.press("Control+o");
-        const path = web.getByLabel("Folder path");
-        await path.fill(root);
-        await path.press("Enter");
-        await expect(path).toBeHidden();
-        await expect(web.locator(".center .crumb span")).toHaveAttribute("title", root);
-        await expect(web.locator(".center .crumb span")).toHaveText(
-          root === atlas ? "Atlas" : "Orchard",
-        );
-      }
-      await open(atlas);
-      await message(web).fill("Check the garden");
-      await message(web).press("Enter");
-      await expect(message(web)).toHaveValue("");
-      await desktop.locator(".thread-name").filter({ hasText: "Check the garden" }).click();
-      await button(phone, "Threads").tap();
-      await phone.locator(".phone-threads button").filter({ hasText: "Check the garden" }).tap();
-      await open(east);
-      await open(west);
-      await web.locator(".thread-name").filter({ hasText: "Check the garden" }).click();
-      await expect(web.locator(".center .crumb span")).toHaveAttribute("title", atlas);
-      await button(web, "Project actions").click();
-      for (const folder of [east, west]) {
-        const choices = web.getByLabel("Repository to track");
-        await choices.selectOption(folder);
-        await expect(choices).toHaveValue(folder);
-        await button(web, "Track").click();
-        const row = web
-          .getByRole("dialog")
-          .getByRole("listitem")
-          .filter({
-            has: web.getByText(folder, { exact: true }),
-          });
-        await expect(row.getByRole("button", { name: "Untrack" })).toBeEnabled();
-        await expect(choices.getByText(folder, { exact: true })).toHaveCount(0);
-      }
-      await button(web, "Close project actions").click();
-      const prompts = async () =>
-        (await readFile(log, "utf8"))
-          .split("\n")
-          .slice(0, -1)
-          .map((line) => JSON.parse(line).prompt);
-      await use({ desktop, phone, east, west, prompts });
-    } finally {
-      await phone.close();
-      await close();
+
+    async function open(root: string) {
+      await web.keyboard.press("Control+o");
+      const path = web.getByLabel("Folder path");
+      await path.fill(root);
+      await path.press("Enter");
+      await expect(path).toBeHidden();
+      await expect(web.locator(".center .crumb span")).toHaveAttribute("title", root);
+      await expect(web.locator(".center .crumb span")).toHaveText(
+        root === atlas ? "Atlas" : "Orchard",
+      );
     }
+    await open(atlas);
+    await message(web).fill("Check the garden");
+    await message(web).press("Enter");
+    await expect(message(web)).toHaveValue("");
+    await desktop.locator(".thread-name").filter({ hasText: "Check the garden" }).click();
+    await button(phone, "Threads").tap();
+    await phone.locator(".phone-threads button").filter({ hasText: "Check the garden" }).tap();
+    await open(east);
+    await open(west);
+    await web.locator(".thread-name").filter({ hasText: "Check the garden" }).click();
+    await expect(web.locator(".center .crumb span")).toHaveAttribute("title", atlas);
+    await button(web, "Project actions").click();
+    for (const folder of [east, west]) {
+      const choices = web.getByLabel("Repository to track");
+      await choices.selectOption(folder);
+      await expect(choices).toHaveValue(folder);
+      await button(web, "Track").click();
+      const row = web
+        .getByRole("dialog")
+        .getByRole("listitem")
+        .filter({
+          has: web.getByText(folder, { exact: true }),
+        });
+      await expect(row.getByRole("button", { name: "Untrack" })).toBeEnabled();
+      await expect(choices.getByText(folder, { exact: true })).toHaveCount(0);
+    }
+    await button(web, "Close project actions").click();
+    const prompts = async () =>
+      (await readFile(log, "utf8"))
+        .split("\n")
+        .slice(0, -1)
+        .map((line) => JSON.parse(line).prompt);
+    await use({ desktop, phone, east, west, prompts });
   },
 });
 

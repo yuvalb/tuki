@@ -1,3 +1,4 @@
+import { observeRequest } from "../observeRequest";
 import { useEffect, useState, type ReactNode } from "react";
 import type { RepositoryInfo, RepositoryTarget } from "@tuki/protocol";
 import { useHost } from "../host/host";
@@ -79,18 +80,16 @@ function TurnScope({
   const [version] = useWorkspaceRefresh(root);
   const [recovery, setRecovery] = useState<string | null>();
   useEffect(() => {
-    let active = true;
-    void host.platform.remote
-      .request({ type: "codeCheckpoints", root, threadId, action: { type: "recovery" } })
-      .then((id) => {
-        if (active) setRecovery(id);
-      })
-      .catch(() => {
-        if (active) setRecovery(null);
-      });
-    return () => {
-      active = false;
-    };
+    return observeRequest(
+      host.platform.remote.request({
+        type: "codeCheckpoints",
+        root,
+        threadId,
+        action: { type: "recovery" },
+      }),
+      setRecovery,
+      () => setRecovery(null),
+    );
   }, [host, root, threadId, version, turn?.id]);
   return (
     <>
@@ -131,20 +130,18 @@ function HistoryScope({
   const [revision, refresh] = useState(0);
   const [error, setError] = useState("");
   useEffect(() => {
-    let active = true;
     setInfo(undefined);
     setError("");
-    void host.platform.remote
-      .request({ type: "repository", root, target, action: { type: "inspect" } })
-      .then((value) => {
-        if (active) setInfo(value);
-      })
-      .catch((e) => {
-        if (active) setError(String(e));
-      });
-    return () => {
-      active = false;
-    };
+    return observeRequest(
+      host.platform.remote.request({
+        type: "repository",
+        root,
+        target,
+        action: { type: "inspect" },
+      }),
+      setInfo,
+      (e) => setError(String(e)),
+    );
   }, [host, root, target, revision]);
   return (
     <>

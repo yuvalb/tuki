@@ -1,3 +1,4 @@
+import { observeRequest, requestMessage } from "../observeRequest";
 import { useEffect, useState } from "react";
 import { FolderPlus, Plus, RefreshCw } from "lucide-react";
 import type { ProjectContext, ProjectEdit } from "@tuki/protocol";
@@ -36,19 +37,12 @@ export function ProjectEditor({
   const [linking, setLinking] = useState(false);
   const [saved, setSaved] = useState(false);
   useEffect(() => {
-    let current = true;
     setError("");
-    void host.platform.remote
-      .request({ type: "projectContext", threadId, projectId })
-      .then((value) => {
-        if (current) setContext(value);
-      })
-      .catch((reason: Error) => {
-        if (current) setError(reason.message);
-      });
-    return () => {
-      current = false;
-    };
+    return observeRequest(
+      host.platform.remote.request({ type: "projectContext", threadId, projectId }),
+      setContext,
+      (reason) => setError(requestMessage(reason)),
+    );
   }, [projectId, threadId, sessionId, connected, refresh]);
 
   function change(key: "instructions" | "memory" | "notes", text: string) {

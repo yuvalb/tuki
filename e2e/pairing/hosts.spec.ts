@@ -4,9 +4,9 @@ import { execFileSync } from "node:child_process";
 import { peer } from "@tuki/testing/paths";
 import { basename, join } from "node:path";
 import { openLinkedHost } from "@tuki/testing/linked-hosts";
-import { test } from "../fixtures/scripted-workspace.ts";
+
 import { openThreadActions, runShellCommand } from "../fixtures/desktop.ts";
-import { button, copyPairingLink, openPairingHost, openPhone } from "../fixtures/phone-browser.ts";
+import { button, copyPairingLink, openPairingHost, test } from "../fixtures/phone-browser.ts";
 
 test.use({ ignoreHTTPSErrors: true, trace: "off" });
 
@@ -255,60 +255,53 @@ test("only the desktop owner links a host and all viewers lose its list on revoc
   workspace,
   context,
   page,
+  pairPhone,
 }) => {
   const studio = await openLinkedHost("studio", workspace.dir);
   const phone = await context.newPage();
   await phone.setViewportSize({ width: 320, height: 640 });
   try {
-    const { desktop, close } = await openPhone(
-      {
-        open: (script, env) => workspace.open(script, { ...env, TUKI_LINKED_HOSTS: "1" }),
-      },
-      phone,
+    const { desktop } = await pairPhone(phone, { env: { TUKI_LINKED_HOSTS: "1" } });
+
+    const threadId = studio.owner.views[0].selected;
+    await studio.owner.request({
+      type: "thread",
+      threadId,
+      action: { type: "submit", text: "Survey trail markers" },
+    });
+    await button(page, "Settings").click();
+    await expect(page.getByRole("heading", { name: "Linked hosts" })).toHaveCount(0);
+    await page.getByRole("button", { name: /Back to chat/ }).click();
+    await button(desktop, "Settings").click();
+    await desktop.getByRole("button", { name: "Clients", exact: true }).click();
+    await desktop.getByLabel("Private host link").fill(await studio.invite());
+    await button(desktop, "Link host").click();
+    await expect(button(desktop, "Unlink")).toBeVisible();
+    await button(desktop, "Unlink").click();
+    await button(desktop, "Cancel").click();
+    await button(desktop, "Close settings").click();
+    await button(phone, "Threads").click();
+    const lists = [desktop, page, phone].map((viewer) =>
+      viewer.getByRole("region", { name: "studio · View only" }),
     );
-    try {
-      const threadId = studio.owner.views[0].selected;
-      await studio.owner.request({
-        type: "thread",
-        threadId,
-        action: { type: "submit", text: "Survey trail markers" },
-      });
-      await button(page, "Settings").click();
-      await expect(page.getByRole("heading", { name: "Linked hosts" })).toHaveCount(0);
-      await page.getByRole("button", { name: /Back to chat/ }).click();
-      await button(desktop, "Settings").click();
-      await desktop.getByRole("button", { name: "Clients", exact: true }).click();
-      await desktop.getByLabel("Private host link").fill(await studio.invite());
-      await button(desktop, "Link host").click();
-      await expect(button(desktop, "Unlink")).toBeVisible();
-      await button(desktop, "Unlink").click();
-      await button(desktop, "Cancel").click();
-      await button(desktop, "Close settings").click();
-      await button(phone, "Threads").click();
-      const lists = [desktop, page, phone].map((viewer) =>
-        viewer.getByRole("region", { name: "studio · View only" }),
-      );
-      for (const list of lists) {
-        await expect(list.getByText("Survey trail markers")).toBeVisible();
-        await expect(list.locator("button")).toHaveCount(0);
-      }
-      const { grants } = await studio.manage({ action: "list" });
-      expect(grants).toHaveLength(1);
-      await studio.manage({ action: "revoke", id: grants[0]!.id });
-      for (const list of lists) {
-        await expect(list.getByText("Access ended")).toBeVisible();
-        await expect(list.getByText("Survey trail markers")).toHaveCount(0);
-      }
-      await button(desktop, "Settings").click();
-      await desktop.getByRole("button", { name: "Clients", exact: true }).click();
-      await button(desktop, "Unlink").click();
-      await button(desktop, "Confirm unlink").click();
-      await expect(button(desktop, "Unlink")).toHaveCount(0);
-      await button(desktop, "Close settings").click();
-      for (const list of lists) await expect(list).toHaveCount(0);
-    } finally {
-      await close();
+    for (const list of lists) {
+      await expect(list.getByText("Survey trail markers")).toBeVisible();
+      await expect(list.locator("button")).toHaveCount(0);
     }
+    const { grants } = await studio.manage({ action: "list" });
+    expect(grants).toHaveLength(1);
+    await studio.manage({ action: "revoke", id: grants[0]!.id });
+    for (const list of lists) {
+      await expect(list.getByText("Access ended")).toBeVisible();
+      await expect(list.getByText("Survey trail markers")).toHaveCount(0);
+    }
+    await button(desktop, "Settings").click();
+    await desktop.getByRole("button", { name: "Clients", exact: true }).click();
+    await button(desktop, "Unlink").click();
+    await button(desktop, "Confirm unlink").click();
+    await expect(button(desktop, "Unlink")).toHaveCount(0);
+    await button(desktop, "Close settings").click();
+    for (const list of lists) await expect(list).toHaveCount(0);
   } finally {
     await phone.close();
     await studio.dispose();
@@ -442,80 +435,75 @@ test("The thread list follows a linked request across access changes and reconne
   workspace,
   context,
   page,
+  pairPhone,
 }) => {
   const studio = await openLinkedHost("studio", workspace.dir);
   const phone = await context.newPage();
   await phone.setViewportSize({ width: 320, height: 640 });
   try {
-    const { desktop, close } = await openPhone(
-      { open: (script, env) => workspace.open(script, { ...env, TUKI_LINKED_HOSTS: "1" }) },
-      phone,
-    );
-    try {
-      const threadId = studio.owner.views[0].selected;
-      await studio.owner.request({
-        type: "thread",
-        threadId,
-        action: { type: "submit", text: "approval" },
-      });
-      const viewers = [desktop, page, phone];
-      const studioRows = (client: typeof page) =>
-        client.locator(".linked-projects").filter({ hasText: /studio/i });
-      const link = async (control: boolean) => {
-        await button(desktop, "Settings").click();
-        await desktop.getByRole("button", { name: "Clients", exact: true }).click();
-        if (control) {
-          await button(desktop, "Unlink").click();
-          await button(desktop, "Confirm unlink").click();
-          await expect(button(desktop, "Unlink")).toHaveCount(0);
-        }
-        const invitation = await studio.invite({
-          action: control ? "inviteControl" : "invite",
-        });
-        await desktop.getByLabel("Private host link").fill(invitation);
-        await button(desktop, "Link host").click();
-        await expect(button(desktop, "Unlink")).toBeVisible();
-        await button(desktop, "Close settings").click();
-      };
-      await link(false);
-      await button(phone, "Threads").click();
-      for (const client of viewers) {
-        await expect(
-          client.locator(".linked-thread").filter({ hasText: "Needs attention" }),
-        ).toBeVisible();
-        await expect(studioRows(client)).toContainText("View only");
-        await expect(studioRows(client).getByRole("button")).toHaveCount(0);
+    const { desktop } = await pairPhone(phone, { env: { TUKI_LINKED_HOSTS: "1" } });
+
+    const threadId = studio.owner.views[0].selected;
+    await studio.owner.request({
+      type: "thread",
+      threadId,
+      action: { type: "submit", text: "approval" },
+    });
+    const viewers = [desktop, page, phone];
+    const studioRows = (client: typeof page) =>
+      client.locator(".linked-projects").filter({ hasText: /studio/i });
+    const link = async (control: boolean) => {
+      await button(desktop, "Settings").click();
+      await desktop.getByRole("button", { name: "Clients", exact: true }).click();
+      if (control) {
+        await button(desktop, "Unlink").click();
+        await button(desktop, "Confirm unlink").click();
+        await expect(button(desktop, "Unlink")).toHaveCount(0);
       }
-      await link(true);
-      for (const client of viewers) {
-        await studioRows(client)
-          .getByRole("button", { name: /approval/i })
-          .click();
-        await expect(client.locator(".approval-host")).toContainText("studio");
-        await expect(button(client, "Allow once")).toBeVisible();
-      }
-      await desktop.getByLabel("Active host").selectOption({ index: 0 });
-      await expect(studioRows(desktop)).toContainText("Needs attention");
-      await button(phone, "Allow once").click();
-      await expect(studioRows(desktop)).not.toContainText("Needs attention");
-      await expect(phone.locator(".message.agent").last()).toContainText("Permission: once");
-      await studio.owner.request({
-        type: "thread",
-        threadId,
-        action: { type: "submit", text: "disconnect mid-answer" },
+      const invitation = await studio.invite({
+        action: control ? "inviteControl" : "invite",
       });
-      const failed = studioRows(desktop).getByRole("button", { name: /Turn failed/ });
-      await expect(failed).toBeVisible();
-      await failed.click();
-      await expect(desktop.getByText("Partial reply before disconnect")).toBeVisible();
-      await desktop.getByLabel("Active host").selectOption({ index: 0 });
-      await studio.stop();
-      await expect(studioRows(desktop)).toContainText("Offline");
-      await studio.start();
-      await expect(studioRows(desktop)).toContainText("Control");
-    } finally {
-      await close();
+      await desktop.getByLabel("Private host link").fill(invitation);
+      await button(desktop, "Link host").click();
+      await expect(button(desktop, "Unlink")).toBeVisible();
+      await button(desktop, "Close settings").click();
+    };
+    await link(false);
+    await button(phone, "Threads").click();
+    for (const client of viewers) {
+      await expect(
+        client.locator(".linked-thread").filter({ hasText: "Needs attention" }),
+      ).toBeVisible();
+      await expect(studioRows(client)).toContainText("View only");
+      await expect(studioRows(client).getByRole("button")).toHaveCount(0);
     }
+    await link(true);
+    for (const client of viewers) {
+      await studioRows(client)
+        .getByRole("button", { name: /approval/i })
+        .click();
+      await expect(client.locator(".approval-host")).toContainText("studio");
+      await expect(button(client, "Allow once")).toBeVisible();
+    }
+    await desktop.getByLabel("Active host").selectOption({ index: 0 });
+    await expect(studioRows(desktop)).toContainText("Needs attention");
+    await button(phone, "Allow once").click();
+    await expect(studioRows(desktop)).not.toContainText("Needs attention");
+    await expect(phone.locator(".message.agent").last()).toContainText("Permission: once");
+    await studio.owner.request({
+      type: "thread",
+      threadId,
+      action: { type: "submit", text: "disconnect mid-answer" },
+    });
+    const failed = studioRows(desktop).getByRole("button", { name: /Turn failed/ });
+    await expect(failed).toBeVisible();
+    await failed.click();
+    await expect(desktop.getByText("Partial reply before disconnect")).toBeVisible();
+    await desktop.getByLabel("Active host").selectOption({ index: 0 });
+    await studio.stop();
+    await expect(studioRows(desktop)).toContainText("Offline");
+    await studio.start();
+    await expect(studioRows(desktop)).toContainText("Control");
   } finally {
     await phone.close();
     await studio.dispose();
@@ -603,6 +591,7 @@ test("switching hosts leaves drafts and pending approvals on their own computer"
   workspace,
   context,
   page,
+  pairPhone,
 }) => {
   const watches: (string | null)[] = [];
   page.on("websocket", (socket) => {
@@ -616,171 +605,163 @@ test("switching hosts leaves drafts and pending approvals on their own computer"
   const phone = await context.newPage();
   await phone.setViewportSize({ width: 320, height: 640 });
   try {
-    const { desktop, close } = await openPhone(
-      { open: (script, env) => workspace.open(script, { ...env, TUKI_LINKED_HOSTS: "1" }) },
-      phone,
+    const { desktop } = await pairPhone(phone, { env: { TUKI_LINKED_HOSTS: "1" } });
+
+    const threadId = studio.owner.views[0].selected;
+    await studio.owner.request({
+      type: "thread",
+      threadId,
+      action: { type: "submit", text: "approval" },
+    });
+    const invitation = await studio.invite({ action: "inviteControl" });
+    const local = desktop.getByRole("textbox", { name: "Message", exact: true });
+    await local.fill("Local trail");
+    await local.press("Enter");
+    await expect(desktop.locator(".message.agent").last()).toContainText("Received: Local trail");
+    await button(desktop, "New thread in No Project").click();
+    await expect(desktop.locator(".crumb strong")).toHaveText("New thread");
+    await local.fill("Local bridge");
+    await local.press("Enter");
+    await expect(desktop.locator(".message.agent").last()).toContainText("Received: Local bridge");
+    await desktop.locator(".thread-name").filter({ hasText: "Local trail" }).click();
+    await expect(desktop.locator(".crumb strong")).toHaveText("Local trail");
+    await local.fill("Stay on Desk");
+    await button(desktop, "Settings").click();
+    await desktop.getByRole("button", { name: "Clients", exact: true }).click();
+    await desktop.getByLabel("Private host link").fill(invitation);
+    await button(desktop, "Link host").click();
+    await expect(button(desktop, "Unlink")).toBeVisible();
+    await button(desktop, "Close settings").click();
+    await button(desktop, "Terminal").click();
+    await runShellCommand(desktop, "echo shell-before-switch");
+    const output = desktop.locator(".xterm-rows").first();
+    await expect(output).toContainText("shell-before-switch");
+    await button(desktop, "Terminal").click();
+    await button(page, "Side chats").click();
+    await page.getByRole("menuitem", { name: "New side chat" }).click();
+    await expect.poll(() => watches.at(-1)).toEqual(expect.any(String));
+    await page.getByRole("textbox", { name: "Side message" }).fill("Check the return route");
+    await button(phone, "Threads").click();
+    await expect(phone.getByRole("region", { name: "studio · Control" })).toContainText(
+      "Needs attention",
     );
-    try {
-      const threadId = studio.owner.views[0].selected;
-      await studio.owner.request({
-        type: "thread",
-        threadId,
-        action: { type: "submit", text: "approval" },
-      });
-      const invitation = await studio.invite({ action: "inviteControl" });
-      const local = desktop.getByRole("textbox", { name: "Message", exact: true });
-      await local.fill("Local trail");
-      await local.press("Enter");
-      await expect(desktop.locator(".message.agent").last()).toContainText("Received: Local trail");
-      await button(desktop, "New thread in No Project").click();
-      await expect(desktop.locator(".crumb strong")).toHaveText("New thread");
-      await local.fill("Local bridge");
-      await local.press("Enter");
-      await expect(desktop.locator(".message.agent").last()).toContainText(
-        "Received: Local bridge",
-      );
-      await desktop.locator(".thread-name").filter({ hasText: "Local trail" }).click();
-      await expect(desktop.locator(".crumb strong")).toHaveText("Local trail");
-      await local.fill("Stay on Desk");
-      await button(desktop, "Settings").click();
-      await desktop.getByRole("button", { name: "Clients", exact: true }).click();
-      await desktop.getByLabel("Private host link").fill(invitation);
-      await button(desktop, "Link host").click();
-      await expect(button(desktop, "Unlink")).toBeVisible();
-      await button(desktop, "Close settings").click();
-      await button(desktop, "Terminal").click();
-      await runShellCommand(desktop, "echo shell-before-switch");
-      const output = desktop.locator(".xterm-rows").first();
-      await expect(output).toContainText("shell-before-switch");
-      await button(desktop, "Terminal").click();
-      await button(page, "Side chats").click();
-      await page.getByRole("menuitem", { name: "New side chat" }).click();
-      await expect.poll(() => watches.at(-1)).toEqual(expect.any(String));
-      await page.getByRole("textbox", { name: "Side message" }).fill("Check the return route");
-      await button(phone, "Threads").click();
-      await expect(phone.getByRole("region", { name: "studio · Control" })).toContainText(
-        "Needs attention",
-      );
-      for (const client of [desktop, page, phone]) {
-        const list = client.getByRole("region", { name: "studio · Control" });
-        await list.getByRole("button", { name: /approval/i }).click();
-        await expect(client.locator(".approval-host")).toContainText("studio · " + studio.remote);
-        await expect(button(client, "Allow once")).toBeVisible();
-      }
-      await expect.poll(() => watches.at(-1)).toBeNull();
-      await button(desktop, "Thread menu").click();
-      await expect(desktop.getByRole("menuitem", { name: "Rename thread" })).toBeVisible();
-      await expect(desktop.getByRole("menuitem", { name: "Previous thread" })).toHaveCount(0);
-      await desktop.keyboard.press("Escape");
-      const localChats = desktop.getByRole("group", { name: "Side chats for Local trail" });
-      await localChats.getByRole("button", { name: /Side chat/ }).click();
-      await expect(desktop.locator(".center .crumb strong")).toHaveText("Local trail");
-      await expect(desktop.getByRole("textbox", { name: "Side message" })).toHaveValue(
-        "Check the return route",
-      );
-      await expect(local).toHaveValue("Stay on Desk");
-      await desktop.keyboard.press("Control+Tab");
-      await expect(desktop.locator(".crumb strong")).toHaveText("Local bridge");
-      await desktop.keyboard.press("Control+Tab");
-      await expect(local).toHaveValue("Stay on Desk");
-      await button(desktop, "Terminal").click();
-      await expect(output).toContainText("shell-before-switch");
-      await runShellCommand(desktop, "echo shell-after-switch");
-      await expect(output).toContainText("shell-after-switch");
-      await button(desktop, "Terminal").click();
-      await expect(button(desktop, "Allow once")).toHaveCount(0);
-      // Returning home remounts the workspace, but the disconnect belongs to the device.
-      const held = Promise.withResolvers<void>();
-      await phone.route("**/pair", async (route) => {
-        await held.promise;
-        await route.abort();
-      });
-      await button(phone, "Thread options").click();
-      await button(phone, "Disconnect this device").click();
-      await button(phone, "Disconnect").click();
-      await expect(button(phone, "Disconnecting…")).toBeDisabled();
-      await phone.evaluate(() => window.dispatchEvent(new Event("tuki-show-chat")));
-      held.resolve();
-      await expect(phone.getByLabel("Active host")).toHaveValue("");
-      await expect(button(phone, "Try again")).toBeEnabled();
-      await button(phone, "Cancel").click();
-      await expect(phone.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
+    for (const client of [desktop, page, phone]) {
+      const list = client.getByRole("region", { name: "studio · Control" });
+      await list.getByRole("button", { name: /approval/i }).click();
+      await expect(client.locator(".approval-host")).toContainText("studio · " + studio.remote);
+      await expect(button(client, "Allow once")).toBeVisible();
+    }
+    await expect.poll(() => watches.at(-1)).toBeNull();
+    await button(desktop, "Thread menu").click();
+    await expect(desktop.getByRole("menuitem", { name: "Rename thread" })).toBeVisible();
+    await expect(desktop.getByRole("menuitem", { name: "Previous thread" })).toHaveCount(0);
+    await desktop.keyboard.press("Escape");
+    const localChats = desktop.getByRole("group", { name: "Side chats for Local trail" });
+    await localChats.getByRole("button", { name: /Side chat/ }).click();
+    await expect(desktop.locator(".center .crumb strong")).toHaveText("Local trail");
+    await expect(desktop.getByRole("textbox", { name: "Side message" })).toHaveValue(
+      "Check the return route",
+    );
+    await expect(local).toHaveValue("Stay on Desk");
+    await desktop.keyboard.press("Control+Tab");
+    await expect(desktop.locator(".crumb strong")).toHaveText("Local bridge");
+    await desktop.keyboard.press("Control+Tab");
+    await expect(local).toHaveValue("Stay on Desk");
+    await button(desktop, "Terminal").click();
+    await expect(output).toContainText("shell-before-switch");
+    await runShellCommand(desktop, "echo shell-after-switch");
+    await expect(output).toContainText("shell-after-switch");
+    await button(desktop, "Terminal").click();
+    await expect(button(desktop, "Allow once")).toHaveCount(0);
+    // Returning home remounts the workspace, but the disconnect belongs to the device.
+    const held = Promise.withResolvers<void>();
+    await phone.route("**/pair", async (route) => {
+      await held.promise;
+      await route.abort();
+    });
+    await button(phone, "Thread options").click();
+    await button(phone, "Disconnect this device").click();
+    await button(phone, "Disconnect").click();
+    await expect(button(phone, "Disconnecting…")).toBeDisabled();
+    await phone.evaluate(() => window.dispatchEvent(new Event("tuki-show-chat")));
+    held.resolve();
+    await expect(phone.getByLabel("Active host")).toHaveValue("");
+    await expect(button(phone, "Try again")).toBeEnabled();
+    await button(phone, "Cancel").click();
+    await expect(phone.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
+      "Stay on Desk",
+    );
+    await phone.getByLabel("Active host").selectOption({ index: 1 });
+    await button(phone, "Allow once").click();
+    for (const client of [phone, page])
+      await expect(client.locator(".message.agent").last()).toContainText("Permission: once");
+    await desktop.getByLabel("Active host").selectOption({ index: 1 });
+    await expect(desktop.locator(".message.agent").last()).toContainText("Permission: once");
+    // Opening an alert for the current thread must reveal the conversation
+    // even when there is no selection change to dismiss a compact panel.
+    const originalSize = page.viewportSize()!;
+    await page.setViewportSize({ width: 640, height: 720 });
+    await button(page, "Toggle sidebar").click();
+    await button(phone, "Threads").click();
+    for (const client of [page, phone]) {
+      await expect(client.getByRole("textbox", { name: "Message", exact: true })).toBeHidden();
+      await client.evaluate(() => localStorage.setItem("tuki.notifications", "attention"));
+      await expect(client.getByText("1 waiting", { exact: true })).toHaveCount(0);
+    }
+    await studio.owner.request({
+      type: "thread",
+      threadId,
+      action: { type: "submit", text: "approval" },
+    });
+    for (const client of [page, phone]) {
+      await button(client, "Open thread").click();
+      await expect(button(client, "Allow once")).toBeVisible();
+      await expect(client.locator(".approval-host")).toContainText("studio");
+    }
+    await button(phone, "Allow once").click();
+    await expect(button(desktop, "Allow once")).toHaveCount(0);
+    // A different host can have a saved panel that would cover the alert's destination.
+    await page.setViewportSize(originalSize);
+    await button(page, "Open thread sidebar").click();
+    await expect(page.getByRole("region", { name: "Thread details" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Agent access" })).toHaveCount(0);
+    await page.getByLabel("Active host").selectOption({ index: 0 });
+    await expect(page.getByLabel("Active host")).toHaveValue("");
+    await expect(page.getByText("1 waiting", { exact: true })).toHaveCount(0);
+    await page.setViewportSize({ width: 640, height: 720 });
+    await studio.owner.request({
+      type: "thread",
+      threadId,
+      action: { type: "submit", text: "approval" },
+    });
+    await button(page, "Open thread").click();
+    await expect(page.getByLabel("Active host")).not.toHaveValue("");
+    await expect(button(page, "Allow once")).toBeVisible();
+    const activeHost = await page.getByLabel("Active host").inputValue();
+    const saved = await page.evaluate(
+      ([host, id]) => JSON.parse(sessionStorage.getItem(host + ":panelTabs")!)[id],
+      [activeHost, threadId] as const,
+    );
+    expect(saved.tabs).toContain("details");
+    await button(page, "Allow once").click();
+    await expect(button(desktop, "Allow once")).toHaveCount(0);
+    await page.setViewportSize(originalSize);
+    const exported = join(workspace.dir, "studio.md");
+    await workspace.application.evaluate(({ dialog }, path) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath: path });
+    }, exported);
+    await button(desktop, "Thread menu").click();
+    await desktop.getByRole("menuitem", { name: "Export Markdown" }).click();
+    await expect
+      .poll(() => readFile(exported, "utf8").catch(() => ""))
+      .toContain("Permission: once");
+    const [grant] = (await studio.manage({ action: "list" })).grants;
+    await studio.manage({ action: "revoke", id: grant!.id });
+    for (const client of [desktop, page, phone]) {
+      await expect(client.getByLabel("Active host")).toHaveValue("");
+      await expect(client.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
         "Stay on Desk",
       );
-      await phone.getByLabel("Active host").selectOption({ index: 1 });
-      await button(phone, "Allow once").click();
-      for (const client of [phone, page])
-        await expect(client.locator(".message.agent").last()).toContainText("Permission: once");
-      await desktop.getByLabel("Active host").selectOption({ index: 1 });
-      await expect(desktop.locator(".message.agent").last()).toContainText("Permission: once");
-      // Opening an alert for the current thread must reveal the conversation
-      // even when there is no selection change to dismiss a compact panel.
-      const originalSize = page.viewportSize()!;
-      await page.setViewportSize({ width: 640, height: 720 });
-      await button(page, "Toggle sidebar").click();
-      await button(phone, "Threads").click();
-      for (const client of [page, phone]) {
-        await expect(client.getByRole("textbox", { name: "Message", exact: true })).toBeHidden();
-        await client.evaluate(() => localStorage.setItem("tuki.notifications", "attention"));
-        await expect(client.getByText("1 waiting", { exact: true })).toHaveCount(0);
-      }
-      await studio.owner.request({
-        type: "thread",
-        threadId,
-        action: { type: "submit", text: "approval" },
-      });
-      for (const client of [page, phone]) {
-        await button(client, "Open thread").click();
-        await expect(button(client, "Allow once")).toBeVisible();
-        await expect(client.locator(".approval-host")).toContainText("studio");
-      }
-      await button(phone, "Allow once").click();
-      await expect(button(desktop, "Allow once")).toHaveCount(0);
-      // A different host can have a saved panel that would cover the alert's destination.
-      await page.setViewportSize(originalSize);
-      await button(page, "Open thread sidebar").click();
-      await expect(page.getByRole("region", { name: "Thread details" })).toBeVisible();
-      await expect(page.getByRole("region", { name: "Agent access" })).toHaveCount(0);
-      await page.getByLabel("Active host").selectOption({ index: 0 });
-      await expect(page.getByLabel("Active host")).toHaveValue("");
-      await expect(page.getByText("1 waiting", { exact: true })).toHaveCount(0);
-      await page.setViewportSize({ width: 640, height: 720 });
-      await studio.owner.request({
-        type: "thread",
-        threadId,
-        action: { type: "submit", text: "approval" },
-      });
-      await button(page, "Open thread").click();
-      await expect(page.getByLabel("Active host")).not.toHaveValue("");
-      await expect(button(page, "Allow once")).toBeVisible();
-      const activeHost = await page.getByLabel("Active host").inputValue();
-      const saved = await page.evaluate(
-        ([host, id]) => JSON.parse(sessionStorage.getItem(host + ":panelTabs")!)[id],
-        [activeHost, threadId] as const,
-      );
-      expect(saved.tabs).toContain("details");
-      await button(page, "Allow once").click();
-      await expect(button(desktop, "Allow once")).toHaveCount(0);
-      await page.setViewportSize(originalSize);
-      const exported = join(workspace.dir, "studio.md");
-      await workspace.application.evaluate(({ dialog }, path) => {
-        dialog.showSaveDialog = async () => ({ canceled: false, filePath: path });
-      }, exported);
-      await button(desktop, "Thread menu").click();
-      await desktop.getByRole("menuitem", { name: "Export Markdown" }).click();
-      await expect
-        .poll(() => readFile(exported, "utf8").catch(() => ""))
-        .toContain("Permission: once");
-      const [grant] = (await studio.manage({ action: "list" })).grants;
-      await studio.manage({ action: "revoke", id: grant!.id });
-      for (const client of [desktop, page, phone]) {
-        await expect(client.getByLabel("Active host")).toHaveValue("");
-        await expect(client.getByRole("textbox", { name: "Message", exact: true })).toHaveValue(
-          "Stay on Desk",
-        );
-      }
-    } finally {
-      await close();
     }
   } finally {
     await phone.close();

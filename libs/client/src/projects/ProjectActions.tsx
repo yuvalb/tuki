@@ -1,3 +1,4 @@
+import { observeRequest, requestMessage } from "../observeRequest";
 import { useFormDiscard } from "../host/editorDrafts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -65,32 +66,26 @@ export function ProjectActions({
   const scope = { type: "projectActions", root, threadId, checkout, trackedId } as const;
   const dismiss = useEffectEvent(close);
   useEffect(() => {
-    let active = true;
     setCatalog(undefined);
     setError("");
     setEdit(undefined);
-    void host.platform.remote
-      .request({
+    return observeRequest(
+      host.platform.remote.request({
         type: "projectActions",
         root,
         threadId,
         checkout,
         trackedId,
         operation: { type: "inspect" },
-      })
-      .then((data) => {
-        if (!active) return;
+      }),
+      (data) => {
         // An unreadable file may define hooks. Say so instead of skipping them silently.
         const hooks = [...data.shared, ...data.local].some((a) => a.hook === hook);
         if (hook === "setup" && !hooks && !data.problem) dismiss();
         else setCatalog(data);
-      })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
-      });
-    return () => {
-      active = false;
-    };
+      },
+      (err) => setError(requestMessage(err)),
+    );
   }, [root, threadId, checkout, trackedId, refresh, hook]);
 
   async function submit(

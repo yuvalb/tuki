@@ -5,6 +5,7 @@ import {
   useServer,
   connect,
   latestChat,
+  newThread,
   primary,
   restartAfter,
   thread,
@@ -21,13 +22,7 @@ for (const [cursorId, prompt, excerpt] of [
     "fork preserves its origin across rename and restart, " + prompt + ", cursor=" + cursorId,
     async (t) => {
       const { root } = await primary.request({ type: "projects" });
-      const parent = await primary.request({
-        type: "newThread",
-        root,
-        provider: "claude",
-        draft: "",
-        parentId: null,
-      });
+      const parent = await primary.request(newThread(root, { provider: "claude" }));
       const { act } = thread(primary, parent);
       await act({ type: "submit", text: prompt });
       await t.waitFor(

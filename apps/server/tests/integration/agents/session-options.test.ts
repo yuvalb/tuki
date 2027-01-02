@@ -17,6 +17,8 @@ import {
   useServer,
   setupTarget,
   requiredChat,
+  newThread,
+  openThread,
   type Snapshot,
   connect,
   latestChat,
@@ -384,15 +386,10 @@ for (const version of ["v1", "v2"]) {
       await act({ type: "setDraft", draft: "destination" });
       await act({ type: "clearSetup", target: command.target });
       const sender = await connect(threadId, true);
-      await sender.request({
-        type: "newThread",
-        root,
-        provider: "claude",
-        parentId: null,
-        draft: "source",
-      });
-      await t.waitFor(() => assert.notEqual(sender.views.at(-1)!.selected, threadId));
-      const from = thread(sender, sender.views.at(-1)!.selected);
+      const from = thread(
+        sender,
+        await openThread(t, sender, root, { provider: "claude", draft: "source" }),
+      );
       await from.act({ type: "attachImages", images: [{ mimeType: "image/png", data: "QUJD" }] });
       const source = (await connect(from.threadId)).views[0].outbox.images;
       const copy = {
@@ -1248,13 +1245,7 @@ for (const version of ["v1", "v2"]) {
       assert.ok(snapshot.threads[threadId]?.setup);
       assert.equal(snapshot.threads[threadId].setup.instructions, setup.instructions);
       assert.equal(snapshot.threads[threadId].sessionId ?? null, null);
-      await second.request({
-        type: "newThread",
-        root,
-        provider: "claude",
-        draft: "",
-        parentId: null,
-      });
+      await second.request(newThread(root, { provider: "claude" }));
       await assert.rejects(second.request(command), /Select this thread/);
       const calls = trace();
       assert.equal(calls.length, 1);
@@ -1325,14 +1316,17 @@ test("an agent's rejected provider switch leaves the original setup target usabl
   await act({ type: "clearSetup", target: command.target });
   const target = await setupTarget(threadId);
   const owner = await connect(threadId);
-  await owner.request({ type: "newThread", root, provider: "claude", draft: "", parentId: null });
-  const ready = () =>
-    owner.views.find((view) => view.selected !== threadId && view.chat?.workspaceTools);
-  await t.waitFor(() => assert.ok(ready()), { timeout: 15000 });
-  const view = ready();
-  assert.ok(view?.chat?.workspaceTools);
-  const agent = thread(owner, view.selected);
-  await agent.access(true, view.chat.workspaceTools.revision);
+  const id = await openThread(t, owner, root, { provider: "claude" });
+  const agent = thread(owner, id);
+  const tools = await t.waitFor(
+    () => {
+      const chat = requiredChat(owner, id);
+      assert.ok(chat.workspaceTools);
+      return chat.workspaceTools;
+    },
+    { timeout: 15000 },
+  );
+  await agent.access(true, tools.revision);
   const change = () => agent.call(t, "tuki_thread_configure", { threadId, provider: "claude" });
   await rejectSetupWrite(options, change);
   assert.deepEqual(await setupTarget(threadId), target);
@@ -1524,13 +1518,7 @@ test("new threads confirm the scoped model, effort and approvals before delivery
   });
   await request({ type: "setThreadDefaults", root, expected: {}, defaults });
   const viewer = await connect();
-  const id = await viewer.request({
-    type: "newThread",
-    root,
-    draft: "Check settings",
-    provider: null,
-    parentId: null,
-  });
+  const id = await viewer.request(newThread(root, { draft: "Check settings" }));
   const value = (key: string) => latestChat(viewer, id)?.options.find((o) => o.id === key)?.value;
   await t.waitFor(
     () => {
@@ -1562,13 +1550,7 @@ test("new threads confirm the scoped model, effort and approvals before delivery
     provider: "codex",
     model: "retired",
   });
-  const other = await viewer.request({
-    type: "newThread",
-    root,
-    draft: "Keep this draft",
-    provider: null,
-    parentId: null,
-  });
+  const other = await viewer.request(newThread(root, { draft: "Keep this draft" }));
   await t.waitFor(() => assert.match(latestChat(viewer, other)?.modelError ?? "", /model/i), {
     timeout: 15000,
   });
@@ -1580,13 +1562,7 @@ test("new threads confirm the scoped model, effort and approvals before delivery
 test("new host threads confirm Auto review before sending and respect a saved account choice after restart", async (t) => {
   const { root, trace, options } = await prepare("v1-live-automatic");
   const open = (parentId: string | null = null) =>
-    request({
-      type: "newThread",
-      root,
-      provider: "codex",
-      parentId,
-      draft: "Draft",
-    });
+    request(newThread(root, { provider: "codex", parentId, draft: "Draft" }));
   const mode = (id: string) => latestChat(primary, id)?.options.find((o) => o.id === "mode")?.value;
   const changes = () => trace().filter((row) => row.method === "session/set_config_option");
   const hold = join(root, "hold");
@@ -1646,13 +1622,7 @@ test("a first prompt queued during connection waits for live Auto confirmation",
   writeFileSync(starting, "");
   writeFileSync(reply, "");
   try {
-    const id = await request({
-      type: "newThread",
-      provider: "codex",
-      root,
-      parentId: null,
-      draft: "Queue first",
-    });
+    const id = await request(newThread(root, { provider: "codex", draft: "Queue first" }));
     await t.waitFor(() => assert.ok(trace().some((row) => row.method === "session/new")), {
       timeout: 15000,
     });
@@ -1684,14 +1654,7 @@ test("Auto and explicit review stay separate across accounts of the same agent",
     name: "Work",
     folder: null,
   });
-  const open = (provider: string) =>
-    request({
-      type: "newThread",
-      root,
-      provider,
-      parentId: null,
-      draft: "Draft",
-    });
+  const open = (provider: string) => request(newThread(root, { provider, draft: "Draft" }));
   const mode = (id: string) => latestChat(primary, id)?.options.find((o) => o.id === "mode")?.value;
   const first = await open("codex");
   await t.waitFor(() => assert.equal(mode(first), "agent"), { timeout: 15000 });
@@ -1765,13 +1728,7 @@ test("Auto and explicit review stay separate across accounts of the same agent",
 
 test("a refused automatic mode holds the first prompt for review", async (t) => {
   const { root, trace } = await prepare("v1-rejected-automatic");
-  const id = await request({
-    type: "newThread",
-    root,
-    provider: "codex",
-    parentId: null,
-    draft: "Keep",
-  });
+  const id = await request(newThread(root, { provider: "codex", draft: "Keep" }));
   await t.waitFor(
     () => {
       assert.ok(
@@ -1822,13 +1779,7 @@ test("remembered access requires a current confirmed mode and only applies to ne
   await assert.rejects(act(current), /saved access mode changed/);
   await restartAfter(0, options);
   const open = (provider: string, parentId: string | null = null) =>
-    primary.request({
-      type: "newThread",
-      root,
-      draft: "Keep this draft",
-      provider,
-      parentId,
-    });
+    primary.request(newThread(root, { provider, parentId, draft: "Keep this draft" }));
   const saved = await open("codex");
   await t.waitFor(() => assert.equal(mode(saved), value), { timeout: 15000 });
   await thread(primary, saved).act({
@@ -1910,13 +1861,7 @@ test("approval defaults cannot silently give the agent more access", async (t) =
     expected: {},
     defaults: { approvals: { provider: "codex", value: "bypassPermissions" } },
   });
-  const id = await viewer.request({
-    type: "newThread",
-    root,
-    provider: "codex",
-    draft: "Review this",
-    parentId: null,
-  });
+  const id = await viewer.request(newThread(root, { provider: "codex", draft: "Review this" }));
   await t.waitFor(() => assert.match(latestChat(viewer, id)?.defaultError ?? "", /confirm/i), {
     timeout: 15000,
   });
@@ -1938,13 +1883,7 @@ test("the current model ID alone cannot confirm a removed model-only default", a
   const { root, trace } = await prepare("v1-retired");
   await request({ type: "setProjectProvider", root, provider: "codex", model: "old" });
   const viewer = await connect();
-  const id = await viewer.request({
-    type: "newThread",
-    root,
-    provider: null,
-    parentId: null,
-    draft: "Keep this draft",
-  });
+  const id = await viewer.request(newThread(root, { draft: "Keep this draft" }));
   await t.waitFor(() => assert.equal(latestChat(viewer, id)?.status, "ready"), { timeout: 15000 });
   await t.waitFor(() => assert.ok(latestChat(viewer, id)?.options.length));
   const chat = latestChat(viewer, id)!;

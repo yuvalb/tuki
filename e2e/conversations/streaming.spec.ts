@@ -1,9 +1,9 @@
 import { expect, type Page } from "@playwright/test";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { test } from "../fixtures/scripted-workspace.ts";
+
 import { peer } from "@tuki/testing/paths";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
 
 const modes = (page: Page) => page.getByRole("group", { name: "Streaming mode" });
 const answers = (page: Page) => page.locator(".message.agent");
@@ -110,9 +110,10 @@ test.describe("paired phone", () => {
   test("changing mode on a phone leaves desktop streaming unchanged", async ({
     workspace,
     context,
+    pairPhone,
   }) => {
     const phone = await context.newPage();
-    const { desktop, close } = await openPhone(workspace, phone);
+    const { desktop } = await pairPhone(phone);
     const gate = join(workspace.dir, ".hold-body");
     try {
       await writeFile(gate, "");
@@ -141,8 +142,6 @@ test.describe("paired phone", () => {
       await expect(answers(phone).locator("pre")).toHaveCount(1);
     } finally {
       await rm(gate, { force: true });
-      await phone.close();
-      await close();
     }
   });
 });

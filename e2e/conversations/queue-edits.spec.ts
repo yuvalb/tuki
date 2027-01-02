@@ -1,7 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { peer } from "@tuki/testing/paths";
-import { test } from "../fixtures/scripted-workspace.ts";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
 
 const prompt = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
 const editor = (page: Page) => page.getByRole("textbox", { name: "Queued message", exact: true });
@@ -102,151 +101,143 @@ test("a remounted queue saves by item and waits for its own acknowledgement", as
 });
 
 test("queued edits stay private across thread changes and a remote agent switch", async ({
-  workspace,
   page: web,
-  browser,
+  pairPhone,
+  isolatedPhone: phone,
 }) => {
-  const phone = await browser.newPage({
-    ignoreHTTPSErrors: true,
-    hasTouch: true,
-    viewport: { width: 320, height: 800 },
-  });
-  const { desktop, close } = await openPhone(workspace, phone);
-  try {
-    const send = async (text: string) => {
-      await prompt(desktop).fill(text);
-      await prompt(desktop).press("Enter");
-      await expect(prompt(desktop)).toHaveValue("");
-    };
-    await send("approval");
-    await expect(button(desktop, "Allow once")).toBeVisible();
-    await send("First draft");
-    await expect(messages(web)).toHaveText(["First draft"]);
-    await send("Leave alone");
-    await expect(messages(web)).toHaveText(["First draft", "Leave alone"]);
-    await prompt(desktop).fill("Main scratchpad");
-    await web
-      .getByRole("button", { name: /^Edit queued prompt/ })
-      .first()
-      .click();
-    await expect(editor(web)).toHaveValue("First draft");
-    await editor(web).fill("First revised");
-    await button(web, "Save edit").click();
-    for (const viewer of [desktop, phone, web]) {
-      await expect(messages(viewer)).toHaveText(["First revised", "Leave alone"]);
-      await expect(prompt(viewer)).toHaveValue("Main scratchpad");
-    }
+  await phone.setViewportSize({ width: 320, height: 800 });
+  const { desktop } = await pairPhone(phone);
 
-    await edit(desktop, "Desktop only");
-    await desktop.keyboard.press("Control+n");
+  const send = async (text: string) => {
+    await prompt(desktop).fill(text);
+    await prompt(desktop).press("Enter");
     await expect(prompt(desktop)).toHaveValue("");
-    await expect(editor(desktop)).toHaveCount(0);
-    await send("Sibling");
-    await expect(desktop.getByText("Received: Sibling")).toBeVisible();
-    await desktop
-      .getByRole("navigation", { name: "Projects" })
-      .getByText("approval", { exact: true })
-      .click();
-    await expect(prompt(desktop)).toHaveValue("Main scratchpad");
-    await expect(editor(desktop)).toHaveValue("Desktop only");
-
-    await edit(phone, "Phone only");
-    const selectPhone = async (title: RegExp) => {
-      await button(phone, "Threads").tap();
-      await phone
-        .getByRole("navigation", { name: "Threads" })
-        .getByRole("button", { name: title })
-        .tap();
-    };
-    await selectPhone(/Sibling/);
-    await expect(prompt(phone)).toHaveValue("");
-    await expect(editor(phone)).toHaveCount(0);
-    await selectPhone(/approval/);
-    await expect(prompt(phone)).toHaveValue("Main scratchpad");
-    await expect(editor(phone)).toHaveValue("Phone only");
-
-    await web.addStyleTag({ content: ".center .chat { width: 360px; }" });
-    await edit(web, "Web only");
-    await expect(button(web, "Save edit")).toBeInViewport();
-    await button(web, "Thread menu").click();
-    await web.getByRole("menuitem", { name: "Continue in new thread" }).click();
-    await web.getByRole("button", { name: /^Open parent thread,/ }).click();
-    await expect(prompt(web)).toHaveValue("Main scratchpad");
-    await expect(editor(web)).toHaveValue("Web only");
-    await button(web, "Unsaved edits").click();
-    const recovery = web.getByRole("dialog", { name: "Unsaved edits" });
-    await expect(recovery.getByRole("textbox", { name: /Queued message.*approval/ })).toHaveValue(
-      "Web only",
-    );
-    await button(web, "Close").click();
-
-    await button(desktop, "Attach").click();
-    await desktop.getByRole("menuitem", { name: "Stop", exact: true }).click();
-    await expect(button(web, "Resume queue")).toBeVisible();
-    await expect(prompt(desktop)).toHaveValue("Main scratchpad");
-    await button(web, "Cancel edit").click();
-    await expect(button(web, "Unsaved edits")).toHaveCount(0);
-    await editor(phone).focus();
-    await editor(phone).evaluate((input: HTMLTextAreaElement) => input.setSelectionRange(6, 10));
-    await prompt(desktop).focus();
-    await button(web, "Select model, Claude Code, Demo").click();
-    await web.getByRole("option", { name: "Codex", exact: true }).click();
-    await expect(desktop.getByRole("button", { name: /^Select model, Codex/ })).toBeVisible();
-    await web.getByRole("option", { name: /Other.*Codex|Codex.*Other/ }).click();
-    await button(web, "Done").click();
-    await expect(button(desktop, "Select model, Codex, Other")).toBeVisible();
-    await expect(phone.getByText("Claude Code → Codex")).toBeVisible();
-    await expect(button(phone, "Resume queue")).toBeVisible();
-    await expect(editor(web)).toHaveCount(0);
-    await expect(button(web, "Unsaved edits")).toHaveCount(0);
-    await expect(editor(phone)).toHaveValue("Phone only");
-    await expect(editor(desktop)).toHaveValue("Desktop only");
-    await expect(prompt(desktop)).toBeFocused();
-    await expect(editor(phone)).toBeFocused();
-    await phone.keyboard.type("copy");
-    await expect(editor(phone)).toHaveValue("Phone copy");
-    await expect(prompt(phone)).toHaveValue("Main scratchpad");
-    await expect(messages(web)).toHaveText(["First revised", "Leave alone"]);
-    await edit(web, "Saved elsewhere");
-    await button(web, "Save edit").click();
-    for (const viewer of [phone, desktop]) {
-      await expect(messages(viewer)).toHaveText(["Saved elsewhere", "Leave alone"]);
-      await expect(button(viewer, "Save edit")).toBeDisabled();
-      await expect(viewer.getByText(/Copy your edit before closing/)).toBeVisible();
-    }
-    await web
-      .getByRole("button", { name: /^Remove queued prompt/ })
-      .first()
-      .click();
-    await expect(messages(phone)).toHaveText(["Leave alone"]);
-    await expect(editor(phone)).toHaveValue("Phone copy");
-    await expect(button(phone, "Save edit")).toBeDisabled();
-    await selectPhone(/Sibling/);
-    await selectPhone(/approval/);
-    await expect(editor(phone)).toHaveValue("Phone copy");
-    await expect(button(phone, "Save edit")).toBeDisabled();
-    await button(phone, "Cancel edit").tap();
-    await phone.getByRole("button", { name: /^Edit queued prompt/ }).click();
-    await expect(editor(phone)).toHaveValue("Leave alone");
-    await expect(prompt(phone)).toHaveValue("Main scratchpad");
-    await expect(desktop.locator(".message.user")).toHaveCount(1);
-
-    await editor(phone).fill("Private replacement");
-    await expect(button(web, "Unsaved edits")).toHaveCount(0);
-    await button(web, "Resume queue").click();
-    await expect(messages(phone)).toHaveCount(0);
-    await expect(desktop.locator(".message.user").last()).toContainText("Leave alone");
-    await expect(editor(phone)).toHaveValue("Private replacement");
-    await expect(button(phone, "Save edit")).toBeDisabled();
-    await button(desktop, "Settings").click();
-    await desktop.getByRole("button", { name: "Clients", exact: true }).click();
-    await button(desktop, "Revoke").click();
-    await button(desktop, "Confirm revoke").click();
-    await expect(phone.getByText("Access was revoked. Pair again to continue.")).toBeVisible();
-    await expect(editor(phone)).toHaveCount(0);
-    await expect(button(phone, "Unsaved edits")).toHaveCount(0);
-  } finally {
-    await phone.close();
-    await close();
+  };
+  await send("approval");
+  await expect(button(desktop, "Allow once")).toBeVisible();
+  await send("First draft");
+  await expect(messages(web)).toHaveText(["First draft"]);
+  await send("Leave alone");
+  await expect(messages(web)).toHaveText(["First draft", "Leave alone"]);
+  await prompt(desktop).fill("Main scratchpad");
+  await web
+    .getByRole("button", { name: /^Edit queued prompt/ })
+    .first()
+    .click();
+  await expect(editor(web)).toHaveValue("First draft");
+  await editor(web).fill("First revised");
+  await button(web, "Save edit").click();
+  for (const viewer of [desktop, phone, web]) {
+    await expect(messages(viewer)).toHaveText(["First revised", "Leave alone"]);
+    await expect(prompt(viewer)).toHaveValue("Main scratchpad");
   }
+
+  await edit(desktop, "Desktop only");
+  await desktop.keyboard.press("Control+n");
+  await expect(prompt(desktop)).toHaveValue("");
+  await expect(editor(desktop)).toHaveCount(0);
+  await send("Sibling");
+  await expect(desktop.getByText("Received: Sibling")).toBeVisible();
+  await desktop
+    .getByRole("navigation", { name: "Projects" })
+    .getByText("approval", { exact: true })
+    .click();
+  await expect(prompt(desktop)).toHaveValue("Main scratchpad");
+  await expect(editor(desktop)).toHaveValue("Desktop only");
+
+  await edit(phone, "Phone only");
+  const selectPhone = async (title: RegExp) => {
+    await button(phone, "Threads").tap();
+    await phone
+      .getByRole("navigation", { name: "Threads" })
+      .getByRole("button", { name: title })
+      .tap();
+  };
+  await selectPhone(/Sibling/);
+  await expect(prompt(phone)).toHaveValue("");
+  await expect(editor(phone)).toHaveCount(0);
+  await selectPhone(/approval/);
+  await expect(prompt(phone)).toHaveValue("Main scratchpad");
+  await expect(editor(phone)).toHaveValue("Phone only");
+
+  await web.addStyleTag({ content: ".center .chat { width: 360px; }" });
+  await edit(web, "Web only");
+  await expect(button(web, "Save edit")).toBeInViewport();
+  await button(web, "Thread menu").click();
+  await web.getByRole("menuitem", { name: "Continue in new thread" }).click();
+  await web.getByRole("button", { name: /^Open parent thread,/ }).click();
+  await expect(prompt(web)).toHaveValue("Main scratchpad");
+  await expect(editor(web)).toHaveValue("Web only");
+  await button(web, "Unsaved edits").click();
+  const recovery = web.getByRole("dialog", { name: "Unsaved edits" });
+  await expect(recovery.getByRole("textbox", { name: /Queued message.*approval/ })).toHaveValue(
+    "Web only",
+  );
+  await button(web, "Close").click();
+
+  await button(desktop, "Attach").click();
+  await desktop.getByRole("menuitem", { name: "Stop", exact: true }).click();
+  await expect(button(web, "Resume queue")).toBeVisible();
+  await expect(prompt(desktop)).toHaveValue("Main scratchpad");
+  await button(web, "Cancel edit").click();
+  await expect(button(web, "Unsaved edits")).toHaveCount(0);
+  await editor(phone).focus();
+  await editor(phone).evaluate((input: HTMLTextAreaElement) => input.setSelectionRange(6, 10));
+  await prompt(desktop).focus();
+  await button(web, "Select model, Claude Code, Demo").click();
+  await web.getByRole("option", { name: "Codex", exact: true }).click();
+  await expect(desktop.getByRole("button", { name: /^Select model, Codex/ })).toBeVisible();
+  await web.getByRole("option", { name: /Other.*Codex|Codex.*Other/ }).click();
+  await button(web, "Done").click();
+  await expect(button(desktop, "Select model, Codex, Other")).toBeVisible();
+  await expect(phone.getByText("Claude Code → Codex")).toBeVisible();
+  await expect(button(phone, "Resume queue")).toBeVisible();
+  await expect(editor(web)).toHaveCount(0);
+  await expect(button(web, "Unsaved edits")).toHaveCount(0);
+  await expect(editor(phone)).toHaveValue("Phone only");
+  await expect(editor(desktop)).toHaveValue("Desktop only");
+  await expect(prompt(desktop)).toBeFocused();
+  await expect(editor(phone)).toBeFocused();
+  await phone.keyboard.type("copy");
+  await expect(editor(phone)).toHaveValue("Phone copy");
+  await expect(prompt(phone)).toHaveValue("Main scratchpad");
+  await expect(messages(web)).toHaveText(["First revised", "Leave alone"]);
+  await edit(web, "Saved elsewhere");
+  await button(web, "Save edit").click();
+  for (const viewer of [phone, desktop]) {
+    await expect(messages(viewer)).toHaveText(["Saved elsewhere", "Leave alone"]);
+    await expect(button(viewer, "Save edit")).toBeDisabled();
+    await expect(viewer.getByText(/Copy your edit before closing/)).toBeVisible();
+  }
+  await web
+    .getByRole("button", { name: /^Remove queued prompt/ })
+    .first()
+    .click();
+  await expect(messages(phone)).toHaveText(["Leave alone"]);
+  await expect(editor(phone)).toHaveValue("Phone copy");
+  await expect(button(phone, "Save edit")).toBeDisabled();
+  await selectPhone(/Sibling/);
+  await selectPhone(/approval/);
+  await expect(editor(phone)).toHaveValue("Phone copy");
+  await expect(button(phone, "Save edit")).toBeDisabled();
+  await button(phone, "Cancel edit").tap();
+  await phone.getByRole("button", { name: /^Edit queued prompt/ }).click();
+  await expect(editor(phone)).toHaveValue("Leave alone");
+  await expect(prompt(phone)).toHaveValue("Main scratchpad");
+  await expect(desktop.locator(".message.user")).toHaveCount(1);
+
+  await editor(phone).fill("Private replacement");
+  await expect(button(web, "Unsaved edits")).toHaveCount(0);
+  await button(web, "Resume queue").click();
+  await expect(messages(phone)).toHaveCount(0);
+  await expect(desktop.locator(".message.user").last()).toContainText("Leave alone");
+  await expect(editor(phone)).toHaveValue("Private replacement");
+  await expect(button(phone, "Save edit")).toBeDisabled();
+  await button(desktop, "Settings").click();
+  await desktop.getByRole("button", { name: "Clients", exact: true }).click();
+  await button(desktop, "Revoke").click();
+  await button(desktop, "Confirm revoke").click();
+  await expect(phone.getByText("Access was revoked. Pair again to continue.")).toBeVisible();
+  await expect(editor(phone)).toHaveCount(0);
+  await expect(button(phone, "Unsaved edits")).toHaveCount(0);
 });

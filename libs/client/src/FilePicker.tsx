@@ -1,3 +1,4 @@
+import { observeRequest } from "./observeRequest";
 import { useEffect, useState } from "react";
 import { Command } from "cmdk";
 import { FileText, MessageSquare, Search, X } from "lucide-react";
@@ -31,18 +32,13 @@ export function FilePicker({
   const [error, setError] = useState<string>();
   const [query, setQuery] = useState("");
   useEffect(() => {
-    let active = true;
-    void host.platform.workspace
-      .query(workspace, { type: "paths" })
-      .then((page) => {
-        if (active && page.type === "paths") setResult(page);
-      })
-      .catch((reason) => {
-        if (active) setError(String(reason));
-      });
-    return () => {
-      active = false;
-    };
+    return observeRequest(
+      host.platform.workspace.query(workspace, { type: "paths" }),
+      (page) => {
+        if (page.type === "paths") setResult(page);
+      },
+      (reason) => setError(String(reason)),
+    );
   }, [workspace]);
 
   const needle = query.trim().replaceAll("\\", "/").toLowerCase();

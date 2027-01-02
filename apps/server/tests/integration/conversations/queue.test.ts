@@ -4,17 +4,17 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { peer } from "@tuki/testing/paths";
-import type { ThreadAction, ThreadStatus } from "@tuki/protocol";
+import type { ThreadAction } from "@tuki/protocol";
 import {
   useServer,
   connect,
   latestChat,
   profileDir,
   restartAfter,
+  waitForWorkspaceTools,
+  openThread,
   thread,
   type RpcClient,
-  type Snapshot,
-  type View,
 } from "@tuki/testing/workspace-rpc";
 
 useServer();
@@ -23,20 +23,9 @@ async function conversation(t: TestContext, draft = "") {
   const c = await connect();
   t.after(() => c.close());
   const { root } = await c.request({ type: "projects" });
-  const start = c.views.length;
-  await c.request({ type: "newThread", root, provider: "claude", parentId: null, draft });
-  const selected = () => c.views.at(-1)!.selected;
-  await t.waitFor(
-    () => {
-      assert.notEqual(selected(), c.views[0].selected, "new thread was not selected");
-      const chat = latestChat({ views: c.views.slice(start) }, selected());
-      assert.ok(chat?.workspaceTools, "new thread has no workspace tools");
-      // Writes are refused until the connection reports its settings.
-      assert.ok(chat.options.length, "new thread has not reported its settings");
-    },
-    { timeout: 15000 },
-  );
-  const shared = thread(c, selected());
+  const id = await openThread(t, c, root, { provider: "claude", draft });
+  await waitForWorkspaceTools(t, c, id);
+  const shared = thread(c, id);
   if (!draft) {
     await shared.act({ type: "setDraft", draft: "Shared conversation" });
     await shared.act({ type: "setDraft", draft: "" });
@@ -795,15 +784,10 @@ test("an agent without audio opens the host copy and both drafts stay intact", a
       command: [process.execPath, peer, "--no-audio"],
     },
   });
-  await viewer.request({
-    type: "newThread",
-    provider,
-    root: from.root,
-    draft: "target draft",
-    parentId: null,
-  });
-  await t.waitFor(() => assert.notEqual(viewer.views.at(-1)!.selected, viewer.views[0].selected));
-  const to = thread(viewer, viewer.views.at(-1)!.selected);
+  const to = thread(
+    viewer,
+    await openThread(t, viewer, from.root, { provider, draft: "target draft" }),
+  );
   await from.act({ type: "attachImages", images: [{ mimeType: "audio/wav", data: "QUJD" }] });
   const source = (await snapshot(from.threadId)).outbox;
   await from.act({
@@ -859,70 +843,6 @@ test("a granted adapter can only manage its own queue and cannot overwrite a new
   assert.deepEqual(result.cancelled.order, [ids[2], ids[0]]);
   assert.deepEqual(answers.slice(1), ["Received: updated", "Received: first"]);
   assert.equal(state.threads[threadId]?.draft, "private");
-});
-
-function chatState(status: ThreadStatus): Snapshot["chat"] {
-  return {
-    status,
-    permissions: [],
-    options: [],
-    commands: [],
-    paused: false,
-    browserAccess: false,
-  };
-}
-
-test("only a replacement chat can clear a workspace grant or change the thread status", () => {
-  const chat = { ...chatState("ready"), workspaceTools: { enabled: true, revision: "1" } };
-  const views: View[] = [{ selected: "a", chat }, { selected: "a" }];
-  assert.deepEqual(latestChat({ views }, "a"), chat);
-  views.push({ selected: "a", chat: chatState("idle") }, { selected: "b", chat });
-  assert.deepEqual(latestChat({ views }, "a"), chatState("idle"));
-});
-
-test("a coalesced tool reply keeps the thread's ready state but cannot reuse an old answer", async (t) => {
-  const answer = (position: number, id: string) => ({
-    type: "agent" as const,
-    time: 0,
-    threadId: "a",
-    position,
-    text: JSON.stringify({ id }),
-  });
-  const views: View[] = [
-    {
-      selected: "a",
-      chat: chatState("ready"),
-      entries: { length: 2, changed: [[1, answer(1, "old")]] },
-    },
-  ];
-  const agent = thread(
-    {
-      views,
-      async requestRaw() {
-        assert.fail("Expected a typed thread action");
-      },
-      async request(command) {
-        assert.equal(command.type, "thread");
-        assert.equal(command.threadId, "a");
-        const { action } = command;
-        assert.equal(action.type, "submit");
-        views.push({
-          selected: "a",
-          entries: {
-            length: 5,
-            changed: [
-              [2, answer(2, "unrelated wake")],
-              [3, { type: "user", time: 0, threadId: "a", position: 3, text: action.text }],
-              [4, answer(4, "new")],
-            ],
-          },
-        });
-        views.push({ selected: "b", chat: chatState("working") });
-      },
-    },
-    "a",
-  );
-  assert.deepEqual(await agent.call(t, "tuki_attachment_prepare_upload"), { id: "new" });
 });
 
 test("staged agent uploads are grant-scoped, single-use and delivered through task ownership checks", async (t) => {

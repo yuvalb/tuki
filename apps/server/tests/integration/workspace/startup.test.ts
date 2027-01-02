@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ThreadAction } from "@tuki/protocol";
-import { useServer, connect, primary, type RpcClient } from "@tuki/testing/workspace-rpc";
+import {
+  useServer,
+  connect,
+  openThread,
+  primary,
+  type RpcClient,
+} from "@tuki/testing/workspace-rpc";
 
 useServer();
 
@@ -9,15 +15,10 @@ test("a prepared session accepts the submitted prompt once across viewers", asyn
   const { root } = await primary.request({ type: "projects" });
   const original = primary.views[0].selected;
   const other = await connect(original);
-  await primary.request({
-    type: "newThread",
-    root,
+  const threadId = await openThread(t, primary, root, {
     provider: "claude",
     draft: "private draft",
-    parentId: null,
   });
-  await t.waitFor(() => assert.ok(primary.views.some((v) => v.selected !== original)));
-  const threadId = primary.views.at(-1)!.selected;
   const act = (client: RpcClient, action: ThreadAction) =>
     client.request({ type: "thread", threadId, action });
   await t.waitFor(() =>

@@ -368,6 +368,7 @@ test("only deterministic builds, static checks and audited units can resume", as
     [
       "e2e/fixtures/launch-settings.test.ts",
       "libs/testing/server-environment.test.ts",
+      "libs/testing/threads.test.ts",
       "libs/testing/viewer.test.ts",
     ],
     "Review determinism and all runtime inputs before caching a new unit suite",

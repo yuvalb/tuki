@@ -8,6 +8,7 @@ import {
   connect,
   connectViewer,
   latestChat,
+  openThread,
   primary,
   profileDir,
   restartAfter,
@@ -30,16 +31,7 @@ const setup = { codexScript: "steering.ts", codexFlag: "--v1" };
 async function open(t: TestContext, codexFlag = "--v1", remotePort?: number) {
   await restartAfter(0, { ...setup, codexFlag, remotePort });
   const { root } = await primary.request({ type: "projects" });
-  const initial = primary.views[0].selected;
-  await primary.request({
-    type: "newThread",
-    root,
-    provider: "codex",
-    parentId: null,
-    draft: "",
-  });
-  await t.waitFor(() => assert.notEqual(primary.views.at(-1)?.selected, initial));
-  const id = primary.views.at(-1)!.selected;
+  const id = await openThread(t, primary, root, { provider: "codex" });
   const client = thread(primary, id);
   const count = requests().length;
   await client.act({ type: "submit", text: "Review tests" });

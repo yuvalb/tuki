@@ -17,6 +17,7 @@ import { test, type TestContext } from "node:test";
 import { peersDir } from "@tuki/testing/paths";
 import {
   useServer,
+  newThread,
   type Snapshot,
   connect,
   primary,
@@ -172,13 +173,7 @@ test("a moved project blocks terminals and sessions until the folder returns", a
   });
   const observer = await connect(id);
   const terminal = crypto.randomUUID();
-  const open = {
-    type: "newThread",
-    root,
-    provider: "claude",
-    draft: "",
-    parentId: null,
-  } as const;
+  const open = newThread(root, { provider: "claude" });
   const { act } = thread(primary, id);
   await act({ type: "setDraft", draft: "Keep my notes" });
   renameSync(root, root + "-moved");
@@ -294,7 +289,7 @@ test("removing a project waits for another viewer's first draft through reconnec
   const view = await snapshot();
   const { root, id: projectId } = folder(view);
   assert.ok(projectId);
-  const open = { type: "newThread", root, provider: null, draft: "", parentId: null } as const;
+  const open = newThread(root);
   const writer = await connect();
   const id = await writer.request(open);
   await t.waitFor(() => assert.ok(writer.views.some((v) => v.threads?.[id]?.transient)));
@@ -550,10 +545,7 @@ test("scratch promotion preserves files and edits, rejects stale owners, and sur
   const promote = { type: "promoteScratch" as const, threadId: first.selected, name: "Ideas" };
   await assert.rejects(request(promote), /Select/);
   await assert.rejects(stale.request({ ...promote, name: "  " }), /name/);
-  await assert.rejects(
-    request({ type: "newThread", provider: null, parentId: null, root, draft: "" }),
-    /own folder/,
-  );
+  await assert.rejects(request(newThread(root)), /own folder/);
   await assert.rejects(
     request({ type: "setProjectProvider", root, provider: "claude" }),
     /project/,
@@ -651,13 +643,7 @@ test("managed names never choose paths, Git is opt-in and linking does not move 
   await assert.rejects(request({ type: "addRoot", root: context.directory }), /managed home/);
   assert.equal(primary.views.at(-1)!.selected, source.selected);
   await request({ type: "setProjectProvider", root: f.root, provider: "codex", model: "other" });
-  const created = await createThread(t, {
-    type: "newThread",
-    root: other.path,
-    provider: null,
-    parentId: null,
-    draft: "Linked draft",
-  });
+  const created = await createThread(t, newThread(other.path, { draft: "Linked draft" }));
   const linked = await snapshot(created.id);
   assert.equal(folder(linked).id, f.id);
   assert.equal(folder(linked).kind, "linked");
@@ -761,13 +747,10 @@ test("a project snooze follows new threads without replacing child choices or re
   );
   assert.ok(!other.views.slice(start).some((v) => v.threads?.[id]));
   await assert.rejects(other.request({ ...snooze, change: { type: "wake" } }), /changed/);
-  const child = await createThread(t, {
-    type: "newThread",
-    root,
-    provider: "claude",
-    draft: "Check route",
-    parentId: null,
-  });
+  const child = await createThread(
+    t,
+    newThread(root, { provider: "claude", draft: "Check route" }),
+  );
   await thread(primary, child.id).act({ type: "submit", text: "Check route" });
   await t.waitFor(
     () => assert.ok(other.views.some((v) => v.threads?.[child.id]?.quietCompletion)),

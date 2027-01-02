@@ -9,7 +9,13 @@ import { test, type TestContext } from "node:test";
 import { linkedHosts, linkHost, startHost } from "@tuki/testing/linked-hosts";
 import { WebSocket } from "ws";
 import { exchange } from "@tuki/testing/phone-host";
-import { thread, latestChat, connectViewer } from "@tuki/testing/workspace-rpc";
+import {
+  newThread,
+  openThread,
+  waitForWorkspaceTools,
+  thread,
+  connectViewer,
+} from "@tuki/testing/workspace-rpc";
 import type { BoardAccess, BoardAction, BoardView } from "@tuki/protocol";
 
 const box = (x: number) => ({
@@ -92,18 +98,12 @@ test("one board across servers requires a control link, a specific thread and cu
   const source = studio.owner.views[0].selected;
   const client = laptop.owner;
   const { root } = await client.request({ type: "projects" });
-  await client.request({ type: "newThread", root, provider: "claude", draft: "", parentId: null });
-  const ready = () =>
-    client.views.find(
-      (v, i) => i && v.selected !== client.views[0].selected && v.chat?.workspaceTools,
-    );
-  await t.waitFor(() => assert.ok(ready()), { timeout: 15000 });
-  const dest = ready()!.selected;
-  await t.waitFor(() => assert.ok(latestChat(client, dest)?.options.length), { timeout: 15000 });
+  const dest = await openThread(t, client, root, { provider: "claude" });
+  const tools = await waitForWorkspaceTools(t, client, dest);
   const agent = thread(client, dest);
   await agent.act({ type: "setDraft", draft: "Review the route" });
   await agent.act({ type: "setDraft", draft: "" });
-  await agent.access(true, ready()!.chat!.workspaceTools!.revision);
+  await agent.access(true, tools.revision);
   const tool = (args: object) => agent.call(t, "tuki_whiteboard", args);
   const call = (host: typeof studio, threadId: string) => (action: BoardAction) =>
     host.owner.request({
@@ -385,13 +385,9 @@ test("permission changes never refuse a drawing that is still open", async (t) =
   // A review names the permissions it was made against, even after another save.
   const reviewed = await owner(read);
   const { root } = await laptop.owner.request({ type: "projects" });
-  const other = await laptop.owner.request({
-    type: "newThread",
-    root,
-    provider: "claude",
-    draft: "Second",
-    parentId: null,
-  });
+  const other = await laptop.owner.request(
+    newThread(root, { provider: "claude", draft: "Second" }),
+  );
   await ask(to, other);
   const id = reviewed.requests[0]!.id;
   const stale = { id, revision: reviewed.revision };

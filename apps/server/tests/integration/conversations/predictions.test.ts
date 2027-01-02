@@ -23,6 +23,8 @@ import {
   requestRaw,
   requiredChat,
   restartAfter,
+  newThread,
+  openThread,
   thread,
   type RpcClient,
 } from "@tuki/testing/workspace-rpc";
@@ -99,11 +101,8 @@ const stopAfter = (t: TestContext, threadId: string) =>
 async function conversation(t: TestContext, viewer?: RpcClient, provider = "claude") {
   const client = viewer ?? (await connect());
   if (!viewer) t.after(() => client.close());
-  const previous = client.views.at(-1)!.selected;
   const { root } = await client.request({ type: "projects" });
-  await client.request({ type: "newThread", root, provider, parentId: null, draft: "" });
-  await t.waitFor(() => assert.notEqual(client.views.at(-1)!.selected, previous), wait);
-  const shared = thread(client, client.views.at(-1)!.selected);
+  const shared = thread(client, await openThread(t, client, root, { provider }));
   stopAfter(t, shared.threadId);
   const chat = () => requiredChat(client, shared.threadId);
   const submission = (text: string): ThreadAction => ({
@@ -191,10 +190,8 @@ test("a thread's agent learns whether to suggest when it connects", async (t) =>
     await choose(choice);
     rmSync(log, { force: true });
     const client = await connect();
-    const previous = client.views[0].selected;
-    await client.request({ type: "newThread", root, provider: "codex", parentId: null, draft: "" });
-    await t.waitFor(() => assert.notEqual(client.views.at(-1)!.selected, previous), wait);
-    const { act, threadId } = thread(client, client.views.at(-1)!.selected);
+    const threadId = await openThread(t, client, root, { provider: "codex" });
+    const { act } = thread(client, threadId);
     await act({ type: "connect" });
     // Version negotiation can start this agent twice.
     await t.waitFor(() => assert.equal(requiredChat(client, threadId).status, "ready"), wait);
@@ -641,13 +638,7 @@ for (const scenario of [
       if (scenario === "reset-effort") await chat.set("effort", "low");
       assert.deepEqual((await review()).threads, []);
       const { root } = await chat.client.request({ type: "projects" });
-      const other = await chat.client.request({
-        type: "newThread",
-        root,
-        provider: "claude",
-        parentId: null,
-        draft: "",
-      });
+      const other = await chat.client.request(newThread(root, { provider: "claude" }));
       await t.waitFor(() => assert.equal(chat.client.views.at(-1)?.selected, other), wait);
       const pending = await review();
       assert.deepEqual(

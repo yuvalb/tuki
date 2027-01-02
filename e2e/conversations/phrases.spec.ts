@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { peer } from "@tuki/testing/paths";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
-import { startAgent, test } from "../fixtures/scripted-workspace.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
+import { startAgent } from "../fixtures/scripted-workspace.ts";
 
 test.use({ ignoreHTTPSErrors: true });
 const sentence = "What have we done so far?";
@@ -628,28 +628,22 @@ test("Option sends a phrase in Firefox on a Mac while AltGr keeps typing elsewhe
   for (const page of [desktop, web]) await expect(sent(page, sentence)).toHaveCount(1);
 });
 
-test("a paired phone uses phrases without managing them", async ({ workspace, context }) => {
+test("a paired phone uses phrases without managing them", async ({ context, pairPhone }) => {
   const phone = await context.newPage();
   await phone.setViewportSize({ width: 320, height: 700 });
-  const { desktop, close } = await openPhone(workspace, phone);
-  try {
-    await enable(desktop);
-    await pin(desktop, sentence, "history", "1");
-    await expect(phrase(phone, sentence)).toBeVisible();
-    await expect(button(phone, "Manage pinned phrases")).toHaveCount(0);
-    const box = (await phone.locator(".composer").boundingBox())!;
-    const row = (await phrase(phone, sentence).boundingBox())!;
-    expect(row.y + row.height).toBeLessThanOrEqual(box.y);
-    expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
-      true,
-    );
-    await phrase(phone, sentence).click();
-    await button(phone, "Send phrase").click();
-    for (const page of [phone, desktop]) await expect(sent(page, sentence)).toHaveCount(1);
-  } finally {
-    await phone.close();
-    await close();
-  }
+  const { desktop } = await pairPhone(phone);
+
+  await enable(desktop);
+  await pin(desktop, sentence, "history", "1");
+  await expect(phrase(phone, sentence)).toBeVisible();
+  await expect(button(phone, "Manage pinned phrases")).toHaveCount(0);
+  const box = (await phone.locator(".composer").boundingBox())!;
+  const row = (await phrase(phone, sentence).boundingBox())!;
+  expect(row.y + row.height).toBeLessThanOrEqual(box.y);
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await phrase(phone, sentence).click();
+  await button(phone, "Send phrase").click();
+  for (const page of [phone, desktop]) await expect(sent(page, sentence)).toHaveCount(1);
 });
 
 test.describe("touch review", () => {
@@ -660,123 +654,119 @@ test.describe("touch review", () => {
   const south = prefix + "Review the south garden only.";
 
   test("review matching pinned phrases on a paired phone before sending", async ({
-    workspace,
     context,
     page: web,
+    pairPhone,
   }) => {
     const phone = await context.newPage();
     await phone.setViewportSize({ width: 390, height: 844 });
-    const { desktop, close } = await openPhone(workspace, phone);
-    try {
-      await enable(desktop);
-      await pin(desktop, north, undefined, "7");
-      await pin(desktop, south, undefined, "8");
-      await expect(button(phone, "Manage pinned phrases")).toHaveCount(0);
-      const seventh = button(phone, "Pinned phrase 7, " + north);
-      const eighth = button(phone, "Pinned phrase 8, " + south);
-      await expect(seventh).toHaveText("7");
-      await expect(eighth).toHaveText("8");
-      const preview = phone.getByRole("dialog", { name: "Pinned phrase 8" });
-      const messages = desktop.locator(".message.user");
-      for (const width of [320, 390]) {
-        await phone.setViewportSize({ width, height: 844 });
-        await eighth.tap();
-        await expect(preview.getByText(south, { exact: true })).toBeInViewport({ ratio: 1 });
-        await expect(button(phone, "Send phrase")).toBeInViewport({ ratio: 1 });
-        expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-        await button(phone, "Cancel").tap();
-        await expect(preview).toHaveCount(0);
-      }
+    const { desktop } = await pairPhone(phone);
 
-      // A clear from the other viewer must not silently change Insert to Send.
-      await message(desktop).fill("Keep the seed list");
-      await expect(message(phone)).toHaveValue("Keep the seed list");
+    await enable(desktop);
+    await pin(desktop, north, undefined, "7");
+    await pin(desktop, south, undefined, "8");
+    await expect(button(phone, "Manage pinned phrases")).toHaveCount(0);
+    const seventh = button(phone, "Pinned phrase 7, " + north);
+    const eighth = button(phone, "Pinned phrase 8, " + south);
+    await expect(seventh).toHaveText("7");
+    await expect(eighth).toHaveText("8");
+    const preview = phone.getByRole("dialog", { name: "Pinned phrase 8" });
+    const messages = desktop.locator(".message.user");
+    for (const width of [320, 390]) {
+      await phone.setViewportSize({ width, height: 844 });
       await eighth.tap();
-      await expect(button(phone, "Insert phrase")).toBeVisible();
-      await message(desktop).fill("");
-      await expect(message(phone)).toHaveValue("");
+      await expect(preview.getByText(south, { exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(button(phone, "Send phrase")).toBeInViewport({ ratio: 1 });
+      expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await button(phone, "Cancel").tap();
       await expect(preview).toHaveCount(0);
-
-      await web.setViewportSize({ width: 1280, height: 850 });
-      await button(web, "Side chats").click();
-      await web.getByRole("menuitem", { name: "New side chat" }).click();
-      const trigger = web.locator(".side-view").getByRole("button", { name: south });
-      await trigger.press("Enter");
-      await expect(web.getByRole("dialog").getByText(south, { exact: true })).toBeVisible();
-      await web.keyboard.press("Alt+7");
-      await web.keyboard.press("Escape");
-      await expect(trigger).toBeFocused();
-      await expect(web.locator(".side-view .message.user")).toHaveCount(0);
-      await expect(messages).toHaveCount(0);
-
-      for (const [trigger, text] of [
-        [eighth, south],
-        [seventh, north],
-      ] as const) {
-        await trigger.tap();
-        await expect(phone.getByRole("dialog").getByText(text, { exact: true })).toBeVisible();
-        await button(phone, "Send phrase").tap();
-        await expect(desktop.getByText("Received: " + text, { exact: true })).toBeVisible();
-      }
-      await expect(messages).toHaveCount(2);
-
-      await phone.locator(".composer input[type=file]").setInputFiles({
-        name: "notes.txt",
-        mimeType: "text/plain",
-        buffer: Buffer.from("Garden notes"),
-      });
-      const remove = phone.getByRole("button", { name: /Remove.*notes.txt/ });
-      await expect(remove).toBeVisible();
-      await eighth.tap();
-      await button(phone, "Insert phrase").tap();
-      await expect(message(phone)).toHaveValue(south);
-      await expect(remove).toBeVisible();
-
-      await eighth.tap();
-      await expect(preview).toBeVisible();
-      await button(desktop, "Manage pinned phrases").click();
-      const manager = desktop.getByRole("dialog", { name: "Pinned phrases" });
-      await manager
-        .getByRole("button", { name: /^Edit / })
-        .last()
-        .click();
-      const changed = "Greenhouse\n" + "x".repeat(3900) + "\nEnd of inventory";
-      await manager.getByRole("textbox", { name: "Phrase" }).fill(changed);
-      await button(desktop, "Save phrase").click();
-      await expect(button(phone, "Pinned phrase 8, " + changed)).toBeVisible();
-      await expect(preview).toHaveCount(0);
-
-      await button(phone, "Pinned phrase 8, " + changed).tap();
-      const body = preview.locator("p");
-      await expect(body).toHaveText(changed);
-      await body.press("End");
-      await expect
-        .poll(() => body.evaluate((el) => el.scrollTop > 0 && el.scrollWidth <= el.clientWidth))
-        .toBe(true);
-      await expect(button(phone, "Insert phrase")).toBeInViewport({ ratio: 1 });
-      await manager.getByRole("button", { name: /^Delete Greenhouse/ }).click();
-      await button(desktop, "Delete").click();
-      await expect(phone.locator('[data-phrase="8"]')).toHaveCount(0);
-      await expect(preview).toHaveCount(0);
-      await button(phone, north).tap();
-      await expect(phone.getByRole("dialog").getByText(north, { exact: true })).toBeVisible();
-      await expect(message(phone)).toHaveValue(south);
-      await expect(messages).toHaveCount(2);
-    } finally {
-      await phone.close();
-      await close();
     }
+
+    // A clear from the other viewer must not silently change Insert to Send.
+    await message(desktop).fill("Keep the seed list");
+    await expect(message(phone)).toHaveValue("Keep the seed list");
+    await eighth.tap();
+    await expect(button(phone, "Insert phrase")).toBeVisible();
+    await message(desktop).fill("");
+    await expect(message(phone)).toHaveValue("");
+    await expect(preview).toHaveCount(0);
+
+    await web.setViewportSize({ width: 1280, height: 850 });
+    await button(web, "Side chats").click();
+    await web.getByRole("menuitem", { name: "New side chat" }).click();
+    const trigger = web.locator(".side-view").getByRole("button", { name: south });
+    await trigger.press("Enter");
+    await expect(web.getByRole("dialog").getByText(south, { exact: true })).toBeVisible();
+    await web.keyboard.press("Alt+7");
+    await web.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(web.locator(".side-view .message.user")).toHaveCount(0);
+    await expect(messages).toHaveCount(0);
+
+    for (const [trigger, text] of [
+      [eighth, south],
+      [seventh, north],
+    ] as const) {
+      await trigger.tap();
+      await expect(phone.getByRole("dialog").getByText(text, { exact: true })).toBeVisible();
+      await button(phone, "Send phrase").tap();
+      await expect(desktop.getByText("Received: " + text, { exact: true })).toBeVisible();
+    }
+    await expect(messages).toHaveCount(2);
+
+    await phone.locator(".composer input[type=file]").setInputFiles({
+      name: "notes.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Garden notes"),
+    });
+    const remove = phone.getByRole("button", { name: /Remove.*notes.txt/ });
+    await expect(remove).toBeVisible();
+    await eighth.tap();
+    await button(phone, "Insert phrase").tap();
+    await expect(message(phone)).toHaveValue(south);
+    await expect(remove).toBeVisible();
+
+    await eighth.tap();
+    await expect(preview).toBeVisible();
+    await button(desktop, "Manage pinned phrases").click();
+    const manager = desktop.getByRole("dialog", { name: "Pinned phrases" });
+    await manager
+      .getByRole("button", { name: /^Edit / })
+      .last()
+      .click();
+    const changed = "Greenhouse\n" + "x".repeat(3900) + "\nEnd of inventory";
+    await manager.getByRole("textbox", { name: "Phrase" }).fill(changed);
+    await button(desktop, "Save phrase").click();
+    await expect(button(phone, "Pinned phrase 8, " + changed)).toBeVisible();
+    await expect(preview).toHaveCount(0);
+
+    await button(phone, "Pinned phrase 8, " + changed).tap();
+    const body = preview.locator("p");
+    await expect(body).toHaveText(changed);
+    await body.press("End");
+    await expect
+      .poll(() => body.evaluate((el) => el.scrollTop > 0 && el.scrollWidth <= el.clientWidth))
+      .toBe(true);
+    await expect(button(phone, "Insert phrase")).toBeInViewport({ ratio: 1 });
+    await manager.getByRole("button", { name: /^Delete Greenhouse/ }).click();
+    await button(desktop, "Delete").click();
+    await expect(phone.locator('[data-phrase="8"]')).toHaveCount(0);
+    await expect(preview).toHaveCount(0);
+    await button(phone, north).tap();
+    await expect(phone.getByRole("dialog").getByText(north, { exact: true })).toBeVisible();
+    await expect(message(phone)).toHaveValue(south);
+    await expect(messages).toHaveCount(2);
   });
 });
 
 test("deleting a pinned phrase requires the revision reviewed in this viewer", async ({
   page: web,
   context,
-  workspace,
+  pairPhone,
 }) => {
   const phone = await context.newPage();
   await phone.setViewportSize({ width: 320, height: 700 });
-  const { desktop, close } = await openPhone(workspace, phone);
+  const { desktop } = await pairPhone(phone);
   const row = (page: Page, text: string) =>
     manager(page)
       .locator(".row")
@@ -804,48 +794,44 @@ test("deleting a pinned phrase requires the revision reviewed in this viewer", a
     await expect(button(phone, "Pinned phrase " + slot + ", " + west)).toBeVisible();
     await expect(button(phone, "Pinned phrase 8, " + south)).toBeVisible();
   };
-  try {
-    await enable(desktop);
-    await pin(desktop, north, undefined, "7");
-    await pin(desktop, south, undefined, "8");
-    for (const page of [web, desktop]) await button(page, "Manage pinned phrases").click();
 
-    await arm(web, north);
-    await row(desktop, north)
-      .getByRole("button", { name: /^Edit / })
-      .click();
-    await text(desktop).fill(west);
-    await button(desktop, "Save phrase").click();
-    await expect(row(web, west)).toBeVisible();
-    await cancelled(web);
-    await checkPhone(7);
+  await enable(desktop);
+  await pin(desktop, north, undefined, "7");
+  await pin(desktop, south, undefined, "8");
+  for (const page of [web, desktop]) await button(page, "Manage pinned phrases").click();
 
-    // Reverse the roles and move the same phrase without changing its text.
-    await arm(desktop, west);
-    await row(web, west)
-      .getByRole("button", { name: /^Edit / })
-      .click();
-    await shortcut(web).selectOption("6");
-    await button(web, "Save phrase").click();
-    await cancelled(desktop);
-    await expect(desktop.locator("[data-phrase='6']")).toBeVisible();
+  await arm(web, north);
+  await row(desktop, north)
+    .getByRole("button", { name: /^Edit / })
+    .click();
+  await text(desktop).fill(west);
+  await button(desktop, "Save phrase").click();
+  await expect(row(web, west)).toBeVisible();
+  await cancelled(web);
+  await checkPhone(7);
 
-    await arm(web, west);
-    await arm(desktop, west);
-    await confirm(desktop).click();
-    await cancelled(web);
-    await expect(row(desktop, west)).toHaveCount(0);
-    await expect(manager(desktop).getByRole("alert")).toHaveCount(0);
-    await desktop.keyboard.press("Escape");
-    await pin(desktop, west, undefined, "6");
-    await expect(row(web, west)).toBeVisible();
-    await cancelled(web);
-    await arm(web, west);
-    await button(web, "Cancel").click();
-    await expect(confirm(web)).toHaveCount(0);
-    await checkPhone(6);
-  } finally {
-    await phone.close();
-    await close();
-  }
+  // Reverse the roles and move the same phrase without changing its text.
+  await arm(desktop, west);
+  await row(web, west)
+    .getByRole("button", { name: /^Edit / })
+    .click();
+  await shortcut(web).selectOption("6");
+  await button(web, "Save phrase").click();
+  await cancelled(desktop);
+  await expect(desktop.locator("[data-phrase='6']")).toBeVisible();
+
+  await arm(web, west);
+  await arm(desktop, west);
+  await confirm(desktop).click();
+  await cancelled(web);
+  await expect(row(desktop, west)).toHaveCount(0);
+  await expect(manager(desktop).getByRole("alert")).toHaveCount(0);
+  await desktop.keyboard.press("Escape");
+  await pin(desktop, west, undefined, "6");
+  await expect(row(web, west)).toBeVisible();
+  await cancelled(web);
+  await arm(web, west);
+  await button(web, "Cancel").click();
+  await expect(confirm(web)).toHaveCount(0);
+  await checkPhone(6);
 });

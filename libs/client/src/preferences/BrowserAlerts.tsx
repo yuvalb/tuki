@@ -1,3 +1,4 @@
+import { observeRequest } from "../observeRequest";
 import { useEffect, useState } from "react";
 import type { NotificationOptions, WebPushState, WebSubscription } from "@tuki/protocol";
 import { onMac } from "../platform/keys";
@@ -33,13 +34,12 @@ export function BrowserAlerts() {
   const remote = platform.remote;
   useEffect(() => {
     if (install || !supported) return;
-    let live = true;
-    void Promise.all([
-      remote.request({ type: "webPush", action: "status" }),
-      navigator.serviceWorker.getRegistration().then((r) => r?.pushManager.getSubscription()),
-    ])
-      .then(([state, subscription]) => {
-        if (!live) return;
+    return observeRequest(
+      Promise.all([
+        remote.request({ type: "webPush", action: "status" }),
+        navigator.serviceWorker.getRegistration().then((r) => r?.pushManager.getSubscription()),
+      ]),
+      ([state, subscription]) => {
         setCurrent(state);
         setActive(
           !!state.choices &&
@@ -47,13 +47,9 @@ export function BrowserAlerts() {
             matchesServer(subscription, state.publicKey) &&
             Notification.permission === "granted",
         );
-      })
-      .catch(() => {
-        if (live) setError("Could not check browser notifications. Reopen settings to try again.");
-      });
-    return () => {
-      live = false;
-    };
+      },
+      () => setError("Could not check browser notifications. Reopen settings to try again."),
+    );
   }, [remote, install, supported]);
 
   async function update(choices?: NotificationOptions) {

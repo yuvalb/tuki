@@ -1,3 +1,4 @@
+import { observeRequest } from "../observeRequest";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CheckpointAction, TurnFiles, TurnComparison, RestoreReview } from "@tuki/protocol";
 import { useHost } from "../host/host";
@@ -10,17 +11,11 @@ function Comparison({ file, loaded }: { file: TurnComparison; loaded?: (path: st
   const [patch, setPatch] = useState<string | null>();
   useEffect(() => {
     if (file.binary) return;
-    let active = true;
-    void turnPatch(file)
-      .then((result) => {
-        if (active) setPatch(result ?? null);
-      })
-      .catch(() => {
-        if (active) setPatch(null);
-      });
-    return () => {
-      active = false;
-    };
+    return observeRequest(
+      turnPatch(file),
+      (result) => setPatch(result ?? null),
+      () => setPatch(null),
+    );
   }, [file]);
   useEffect(() => {
     if (file.binary || patch !== undefined) loaded?.(file.path);
@@ -139,20 +134,10 @@ export function TurnChanges({
   const [review, setReview] = useState<RestoreReview & { undo: boolean }>();
 
   useEffect(() => {
-    let active = true;
-    void request({ type: "turn", id })
-      .then((result) => {
-        if (active) setFiles(result);
-      })
-      .catch((e) => {
-        if (active) {
-          setFiles(undefined);
-          setError(String(e));
-        }
-      });
-    return () => {
-      active = false;
-    };
+    return observeRequest(request({ type: "turn", id }), setFiles, (e) => {
+      setFiles(undefined);
+      setError(String(e));
+    });
   }, [request, id, version]);
 
   async function run(work: () => Promise<void>) {

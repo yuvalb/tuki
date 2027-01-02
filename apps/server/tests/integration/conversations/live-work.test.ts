@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   connect,
   latestChat,
+  newThread,
   primary,
   restartAfter,
   thread,
@@ -55,13 +56,7 @@ test("a slow terminal Stop reply leaves the neighboring subagent responsive", as
   await restartAfter(0, { codexFlag: "--slow-stop" });
   const { root } = await primary.request({ type: "projects" });
   const text = "Run live checks";
-  const id = await primary.request({
-    type: "newThread",
-    provider: "codex",
-    root,
-    parentId: null,
-    draft: text,
-  });
+  const id = await primary.request(newThread(root, { provider: "codex", draft: text }));
   const other = await connect(id);
   const list = () => other.views.findLast((v) => v.selected === id && v.activity)?.activity ?? [];
   const { act } = thread(primary, id);
@@ -85,13 +80,7 @@ test("two viewers follow bounded output and stop only the reviewed execution", a
   await restartAfter(0, { codexFlag: "--live" });
   const { root } = await primary.request({ type: "projects" });
   const text = "Run live checks";
-  const id = await primary.request({
-    type: "newThread",
-    provider: "codex",
-    root,
-    parentId: null,
-    draft: text,
-  });
+  const id = await primary.request(newThread(root, { provider: "codex", draft: text }));
   const second = await connect(id);
   const current = (client: RpcClient) =>
     client.views.findLast((v) => v.selected === id && v.activity)?.activity ?? [];

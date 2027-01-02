@@ -1,3 +1,4 @@
+import { observeRequest } from "../observeRequest";
 import { useEffect, useMemo, useState } from "react";
 import type {
   GithubDetail,
@@ -148,24 +149,17 @@ export function useGithubNavigation(
   const [base, setBase] = useState<{ repo: string; branch: string }>();
   useEffect(() => {
     if (!repo || tab !== "pull" || target) return;
-    let current = true;
-    void host.platform.remote
-      .request({
+    return observeRequest(
+      host.platform.remote.request({
         type: "github",
         threadId,
         trackedId,
         repo,
         action: { type: "defaultBranch" },
-      })
-      .then((branch) => {
-        if (current) setBase({ repo, branch });
-      })
-      .catch(() => {
-        if (current) setBase(undefined);
-      });
-    return () => {
-      current = false;
-    };
+      }),
+      (branch) => setBase({ repo, branch }),
+      () => setBase(undefined),
+    );
   }, [host, threadId, trackedId, repo, tab, target]);
 
   return {

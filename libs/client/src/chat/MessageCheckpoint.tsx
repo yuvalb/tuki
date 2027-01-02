@@ -1,3 +1,4 @@
+import { observeRequest, requestMessage } from "../observeRequest";
 import * as Dialog from "../Dialog";
 import { useEffect, useRef, useState } from "react";
 import type { WorktreeBase } from "@tuki/protocol";
@@ -71,21 +72,15 @@ export function CheckpointDialog({
   const [error, setError] = useState("");
   useEffect(() => {
     if (!isolated || !root) return;
-    let active = true;
-    void host.platform.remote
-      .request({ type: "worktrees", root, threadId: entry.threadId })
-      .then((list) => {
-        if (!active) return;
+    return observeRequest(
+      host.platform.remote.request({ type: "worktrees", root, threadId: entry.threadId }),
+      (list) => {
         setBases(list.bases);
         setSelected(list.bases[0]?.name ?? "");
         if (!list.bases.length) setError("Create a commit before forking into a new worktree.");
-      })
-      .catch((err: Error) => {
-        if (active) setError(err.message);
-      });
-    return () => {
-      active = false;
-    };
+      },
+      (err) => setError(requestMessage(err)),
+    );
   }, [isolated, root, host, entry.threadId]);
   const base = bases?.find((b) => b.name === selected);
   const worktree =

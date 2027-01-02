@@ -7,6 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import {
   useServer,
   createRpcProfile,
+  newThread,
   primary,
   request,
   connect,
@@ -73,13 +74,7 @@ test("only opted-in, clean, finished work settles after an offline merge", async
   });
   assert.ok(other);
   const create = async (draft: string, pull = "12", trackedId?: string) => {
-    const id = await request({
-      type: "newThread",
-      root,
-      provider: "claude",
-      draft,
-      parentId: null,
-    });
+    const id = await request(newThread(root, { provider: "claude", draft }));
     await request({
       type: "github",
       trackedId,
@@ -139,13 +134,7 @@ test("idle days use host time and leave new drafts and dirty checkouts active", 
   writeFileSync(join(dirty.path, "notes.txt"), "Keep working");
   const create = async (root: string, draft: string) => {
     await request({ type: "addRoot", root });
-    const id = await request({
-      type: "newThread",
-      root,
-      provider: "claude",
-      draft: "Start",
-      parentId: null,
-    });
+    const id = await request(newThread(root, { provider: "claude", draft: "Start" }));
     await thread(await connect(id), id).act({ type: "setDraft", draft });
     return id;
   };

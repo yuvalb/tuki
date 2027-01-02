@@ -8,6 +8,7 @@ import {
   useServer,
   connect,
   latestChat,
+  newThread,
   primary,
   requiredChat,
   restartAfter,
@@ -177,9 +178,9 @@ async function independentList(
   draft = "Review sessions",
 ) {
   const web = await connect(id, true);
-  await web.request({ type: "newThread", root, provider: "codex", draft, parentId: null });
-  await wait(() => assert.notEqual(web.views.at(-1)!.selected, id));
-  const second = web.views.at(-1)!.selected;
+  const second = await web.request(newThread(root, { provider: "codex", draft }));
+  assert.notEqual(second, id);
+  await wait(() => assert.equal(web.views.at(-1)!.selected, second));
   const { act } = thread(web, second);
   const chat = () => requiredChat(web, second);
   await wait(() => assert.equal(chat()?.status, "ready"));

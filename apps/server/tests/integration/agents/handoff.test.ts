@@ -2,7 +2,14 @@ import type { ThreadAction } from "@tuki/protocol";
 import type { View } from "@tuki/testing/workspace-rpc";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { useServer, setupTarget, connect, latestChat, primary } from "@tuki/testing/workspace-rpc";
+import {
+  useServer,
+  setupTarget,
+  connect,
+  latestChat,
+  openThread,
+  primary,
+} from "@tuki/testing/workspace-rpc";
 
 useServer();
 
@@ -122,10 +129,7 @@ test("handoff keeps a single transcript, isolates sessions and rejects stale vie
 
 test("a rejected attachment keeps history available without replaying the rejected request", async (t) => {
   const { root } = await primary.request({ type: "projects" });
-  const previous = primary.views.at(-1)!.selected;
-  await primary.request({ type: "newThread", root, provider: "claude", draft: "", parentId: null });
-  await t.waitFor(() => assert.notEqual(primary.views.at(-1)!.selected, previous));
-  const threadId = primary.views.at(-1)!.selected;
+  const threadId = await openThread(t, primary, root, { provider: "claude" });
   const act = (action: ThreadAction, handoffPosition?: number) =>
     primary.request({ type: "thread", threadId, action, handoffPosition });
   const wait = (predicate: (v: View) => unknown) =>

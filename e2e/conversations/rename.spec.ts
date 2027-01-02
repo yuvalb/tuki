@@ -1,9 +1,9 @@
 import { expect, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { test } from "../fixtures/scripted-workspace.ts";
+
 import { openThreadActions } from "../fixtures/desktop.ts";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
 
 async function edit(page: Page, current: string, title: string) {
   await openThreadActions(page, current);
@@ -17,6 +17,7 @@ test("a stale rename keeps the draft and never reaches the agent", async ({
   workspace,
   page,
   browser,
+  pairPhone,
 }) => {
   let paused = false;
   const held: (() => void)[] = [];
@@ -37,7 +38,7 @@ test("a stale rename keeps the draft and never reaches the agent", async ({
     ignoreHTTPSErrors: true,
     viewport: { width: 390, height: 844 },
   });
-  const { desktop, close } = await openPhone(workspace, phone);
+  const { desktop } = await pairPhone(phone);
   try {
     const log = join(workspace.dir, "titles.jsonl");
     await writeFile(log, "");
@@ -99,7 +100,6 @@ test("a stale rename keeps the draft and never reaches the agent", async ({
     );
     await expect(page.getByText(/Could not confirm the session title change/)).toHaveCount(0);
   } finally {
-    await close();
     await phone.close();
   }
 });

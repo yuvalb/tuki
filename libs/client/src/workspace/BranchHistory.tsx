@@ -1,3 +1,4 @@
+import { observeRequest } from "../observeRequest";
 import { useEffect, useMemo, useState } from "react";
 import { DiffViewer } from "./DiffViewer";
 import type { RepositoryInfo, RepositoryTarget, RepositoryHistory } from "@tuki/protocol";
@@ -73,11 +74,10 @@ export function BranchHistory({
   );
   useEffect(() => {
     if (!info.head) return;
-    let active = true;
     setResult(undefined);
     setError("");
-    void host.platform.remote
-      .request({
+    return observeRequest(
+      host.platform.remote.request({
         type: "repository",
         root,
         target,
@@ -90,19 +90,13 @@ export function BranchHistory({
           path,
           commit,
         },
-      })
-      .then((value) => {
-        if (active) setResult(value);
-      })
-      .catch(() => {
-        if (active)
-          setError(
-            "Could not compare these revisions. Refresh the repository and check for a common ancestor or a large patch.",
-          );
-      });
-    return () => {
-      active = false;
-    };
+      }),
+      setResult,
+      () =>
+        setError(
+          "Could not compare these revisions. Refresh the repository and check for a common ancestor or a large patch.",
+        ),
+    );
   }, [root, target, info, source, incoming, skip, path, commit, host]);
   if (!info.head) return <p>Make a commit to see branch history.</p>;
   function select(ref: string, direction: boolean) {

@@ -13,7 +13,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import type { ClientOperation, HostReply, HostRequest, HostStatus } from "@tuki/protocol";
 import { linkedHosts, linkHost, startHost } from "@tuki/testing/linked-hosts";
 import { exchange } from "@tuki/testing/phone-host";
-import { backup, connectViewer, thread, latestChat } from "@tuki/testing/workspace-rpc";
+import { backup, connectViewer, newThread, thread, latestChat } from "@tuki/testing/workspace-rpc";
 
 const wait = { timeout: 10000 };
 
@@ -1277,13 +1277,7 @@ async function remotePair(t: TestContext) {
 test("remote execution retains a blank origin while the worker is registering a thread", async (t) => {
   const { source, worker, desk, studio, git } = await remotePair(t);
   const link = await connectWorker(t, source, worker, "inviteControl");
-  const empty = {
-    type: "newThread",
-    root: desk,
-    provider: "claude",
-    draft: "",
-    parentId: null,
-  } as const;
+  const empty = newThread(desk, { provider: "claude" });
   const parent = await source.owner.request(empty);
   using db = new DatabaseSync(join(worker.profile, "tuki.sqlite3"), { timeout: 5000 });
   db.exec("BEGIN IMMEDIATE");
@@ -1485,13 +1479,7 @@ test("remote execution blocks provider handoff until the worker finishes", async
 test("remote execution protects an empty parent from viewer and agent provider changes", async (t) => {
   const { source, worker, desk } = await remotePair(t);
   const link = await connectWorker(t, source, worker, "inviteControl");
-  const empty = {
-    type: "newThread",
-    root: desk,
-    provider: "claude",
-    draft: "",
-    parentId: null,
-  } as const;
+  const empty = newThread(desk, { provider: "claude" });
   const parent = await source.owner.request(empty);
   const p = thread(source.owner, parent);
   await t.waitFor(() => assert.ok(latestChat(source.owner, parent)?.options.length), wait);
@@ -1849,13 +1837,9 @@ test("remote execution pins a Git commit and runs once on an eligible controlled
   const prefix = "Received: report workspace ";
   assert.equal(reply.result, prefix + "\u754c".repeat(Math.floor((32_000 - prefix.length) / 3)));
   // Keep each group within the eight reservations per parent, even on fast hosts.
-  const unicodeParent = await source.owner.request({
-    type: "newThread",
-    root: source.owner.views[0].threads[threadId]!.workspace,
-    provider: "claude",
-    draft: "",
-    parentId: null,
-  });
+  const unicodeParent = await source.owner.request(
+    newThread(source.owner.views[0].threads[threadId]!.workspace, { provider: "claude" }),
+  );
   git(studio, "branch", "Stra\u00dfe");
   git(studio, "branch", "\u039f\u03a3/review");
   for (const branch of ["STRASSE/review", "\u03bf\u03c2"]) {
@@ -1883,13 +1867,9 @@ test("remote execution pins a Git commit and runs once on an eligible controlled
     assert.equal(sibling.branch, "cafe\u0301-old");
     assert.equal(git(studio, "rev-parse", sibling.branch), receipt.commit);
   }
-  const parent = await source.owner.request({
-    type: "newThread",
-    root: source.owner.views[0].threads[threadId]!.workspace,
-    provider: "claude",
-    draft: "",
-    parentId: null,
-  });
+  const parent = await source.owner.request(
+    newThread(source.owner.views[0].threads[threadId]!.workspace, { provider: "claude" }),
+  );
   await t.waitFor(() => assert.ok(latestChat(source.owner, parent)?.options.length), wait);
   await assert.rejects(
     source.owner.request({

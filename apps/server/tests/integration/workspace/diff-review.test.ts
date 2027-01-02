@@ -8,6 +8,7 @@ import { reviewPeer } from "@tuki/testing/paths";
 import {
   connect,
   createRpcProfile,
+  newThread,
   primary,
   restartAfter,
   useServer,
@@ -136,13 +137,7 @@ test("two isolated reviewers save selected findings to a side chat and a draft m
     defaults: { checkout: "worktree", worktreeFolder },
   });
   const draft = "Check the route";
-  const id = await primary.request({
-    type: "newThread",
-    root,
-    draft,
-    provider: null,
-    parentId: null,
-  });
+  const id = await primary.request(newThread(root, { draft }));
   await primary.request({ ...request, project: root, threadId: id, destination: id });
   const before = (await connect(id)).views[0].threads[id]!;
   assert.equal(before.newWorktree, true);

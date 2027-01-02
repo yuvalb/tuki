@@ -2,53 +2,50 @@ import { expect, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
 import { writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { startAgent, test } from "../fixtures/scripted-workspace.ts";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
+import { startAgent } from "../fixtures/scripted-workspace.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
 
 const message = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
 
 for (const lost of ["reply", "request", "reply at the draft limit"]) {
-  test("retry diff comments after a lost " + lost, async ({ workspace, page: web, browser }) => {
-    const git = (...args: string[]) =>
-      execFileSync("git", args, { cwd: workspace.dir, windowsHide: true, encoding: "utf8" });
-    const route = join(workspace.dir, "routes.txt");
-    const neighbor = join(workspace.dir, "guide.txt");
-    git("init", "-q");
-    await writeFile(route, "Home\nLake\nTrail\n");
-    await writeFile(neighbor, "Park\n");
-    git("add", "routes.txt", "guide.txt");
-    await writeFile(route, "Home\nGarden\nTrail\n");
+  test(
+    "retry diff comments after a lost " + lost,
+    async ({ workspace, page: web, pairPhone, isolatedPhone: phone }) => {
+      const git = (...args: string[]) =>
+        execFileSync("git", args, { cwd: workspace.dir, windowsHide: true, encoding: "utf8" });
+      const route = join(workspace.dir, "routes.txt");
+      const neighbor = join(workspace.dir, "guide.txt");
+      git("init", "-q");
+      await writeFile(route, "Home\nLake\nTrail\n");
+      await writeFile(neighbor, "Park\n");
+      git("add", "routes.txt", "guide.txt");
+      await writeFile(route, "Home\nGarden\nTrail\n");
 
-    let attempts = 0;
-    await web.routeWebSocket("**/*", (socket) => {
-      const server = socket.connectToServer();
-      let muted = false;
-      socket.onMessage((frame) => {
-        if (
-          JSON.parse(String(frame)).command?.action?.type === "appendDiffComments" &&
-          ++attempts === 1
-        ) {
-          muted = true;
-          setTimeout(() => {
-            void socket.close({ code: 4001 });
-            void server.close({ code: 4001 });
-          }, 600);
-          if (lost === "request") return;
-        }
-        server.send(frame);
+      let attempts = 0;
+      await web.routeWebSocket("**/*", (socket) => {
+        const server = socket.connectToServer();
+        let muted = false;
+        socket.onMessage((frame) => {
+          if (
+            JSON.parse(String(frame)).command?.action?.type === "appendDiffComments" &&
+            ++attempts === 1
+          ) {
+            muted = true;
+            setTimeout(() => {
+              void socket.close({ code: 4001 });
+              void server.close({ code: 4001 });
+            }, 600);
+            if (lost === "request") return;
+          }
+          server.send(frame);
+        });
+        server.onMessage((frame) => {
+          if (!muted) socket.send(frame);
+        });
       });
-      server.onMessage((frame) => {
-        if (!muted) socket.send(frame);
-      });
-    });
 
-    const phone = await browser.newPage({
-      ignoreHTTPSErrors: true,
-      hasTouch: true,
-      viewport: { width: 390, height: 844 },
-    });
-    const { desktop, close } = await openPhone(workspace, phone);
-    try {
+      const { desktop } = await pairPhone(phone);
+
       const full = lost === "reply at the draft limit";
       if (full) await web.setViewportSize({ width: 960, height: 760 });
       await startAgent(web);
@@ -99,9 +96,6 @@ for (const lost of ["reply", "request", "reply at the draft limit"]) {
       expect(reply).toContain("+Garden");
       expect(await readFile(neighbor, "utf8")).toBe("Park\n");
       expect(git("show", ":routes.txt").trim()).toBe("Home\nLake\nTrail");
-    } finally {
-      await close();
-      await phone.close();
-    }
-  });
+    },
+  );
 }

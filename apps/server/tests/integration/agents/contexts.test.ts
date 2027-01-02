@@ -9,6 +9,7 @@ import {
   setupTarget,
   connect,
   requiredChat,
+  openThread,
   primary,
   restartAfter,
   thread,
@@ -115,15 +116,10 @@ test("Contexts scopes file reads and advertised skills to the selected conversat
   await assert.rejects(read(claude, join(root, ".env")), /refresh/i);
   await assert.rejects(list({ ...claude, provider: "codex" }), /agent/i);
   await (await connect(original)).request({ type: "addRoot", root: workspace });
-  await primary.request({
-    type: "newThread",
-    root: workspace,
+  const codex = {
+    threadId: await openThread(t, primary, workspace, { provider: "codex" }),
     provider: "codex",
-    draft: "",
-    parentId: null,
-  });
-  await t.waitFor(() => assert.notEqual(primary.views.at(-1)!.selected, original));
-  const codex = { threadId: primary.views.at(-1)!.selected, provider: "codex" };
+  };
   await assert.rejects(list(codex, other), /select/i);
   await assert.rejects(read(claude, index.id), /select/i);
   const latest = () => requiredChat(primary, codex.threadId);

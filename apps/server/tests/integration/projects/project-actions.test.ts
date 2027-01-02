@@ -35,6 +35,8 @@ import {
   restartAfter,
   rejectUnauthenticated,
   setupTarget,
+  newThread,
+  openThread,
   thread,
 } from "@tuki/testing/workspace-rpc";
 
@@ -313,15 +315,7 @@ test("a performance action fences heavy jobs across projects without blocking th
   const next = run(ready.revision);
   await second.actions(next);
   const fresh = await connect(second.scope.threadId, true);
-  await fresh.request({
-    type: "newThread",
-    root: b.root,
-    provider: "claude",
-    draft: "",
-    parentId: null,
-  });
-  await t.waitFor(() => assert.notEqual(fresh.views.at(-1)?.selected, second.scope.threadId));
-  const empty = fresh.views.at(-1)!.selected;
+  const empty = await openThread(t, fresh, b.root, { provider: "claude" });
   const fromDraft = run(ready.revision);
   await fresh.request({
     type: "projectActions",
@@ -399,13 +393,9 @@ test("archiving a parent preserves children with running and queued project acti
   const { revision } = await actions(trust(reviewed.revision, "build"));
   const worker = await connect(scope.threadId);
   async function start(id: string) {
-    const threadId = await worker.request({
-      type: "newThread",
-      root,
-      parentId: scope.threadId,
-      provider: "claude",
-      draft: id,
-    });
+    const threadId = await worker.request(
+      newThread(root, { provider: "claude", parentId: scope.threadId, draft: id }),
+    );
     await thread(worker, threadId).act({ type: "submit", text: id });
     await t.waitFor(
       () => {
@@ -1325,13 +1315,7 @@ test("new worktrees run only an explicitly allowed setup hook in the new checkou
     allowed: true,
   });
   const create = async (draft: string) => {
-    const threadId = await viewer.request({
-      type: "newThread",
-      root,
-      provider: null,
-      draft,
-      parentId: null,
-    });
+    const threadId = await viewer.request(newThread(root, { draft }));
     const original = (await connect(threadId)).views[0].threads[threadId]!;
     const result = await viewer.request({
       type: "prepareDraftWorktree",

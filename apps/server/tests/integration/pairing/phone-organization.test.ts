@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { WebSocket } from "ws";
-import { useServer, connect, connectViewer, thread } from "@tuki/testing/workspace-rpc";
+import { useServer, connect, connectViewer, newThread, thread } from "@tuki/testing/workspace-rpc";
 import { startPhoneHost } from "@tuki/testing/phone-host";
 
 useServer();
@@ -173,13 +173,7 @@ test("settlement checks unfinished work without exposing host evidence to phones
   git("remote", "add", "origin", "git@github.com:example/project.git");
   writeFileSync(join(root, "notes.txt"), "Unfinished");
   await desktop.request({ type: "addRoot", root });
-  const threadId = await desktop.request({
-    type: "newThread",
-    root,
-    provider: null,
-    parentId: null,
-    draft: "Review changes",
-  });
+  const threadId = await desktop.request(newThread(root, { draft: "Review changes" }));
   const scope = { threadId, root };
   const create = async (title: string) =>
     desktop.request({

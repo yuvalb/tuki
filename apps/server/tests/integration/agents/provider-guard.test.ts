@@ -7,6 +7,7 @@ import {
   connect,
   latestChat,
   requiredChat,
+  newThread,
   primary,
   request,
   restartAfter,
@@ -70,7 +71,7 @@ for (const version of ["v1", "v2"]) {
       await assert.rejects(other({ ...write, provider: "claude" }), /connected agent/);
       await assert.rejects(other({ ...list, sessionId: "stale" }), /connected agent/);
       await assert.rejects(other({ ...write, revision: undefined }), /Refresh Model providers/);
-      await web.request({ type: "newThread", root, provider: "claude", draft: "", parentId: null });
+      await web.request(newThread(root, { provider: "claude" }));
       await assert.rejects(other(write), /connected agent/);
       await other({ type: "selectThread" });
       await t.waitFor(() => assert.equal(requiredChat(web, id).providersRevision, write.revision));

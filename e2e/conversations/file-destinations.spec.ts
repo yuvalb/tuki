@@ -2,8 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { basename, join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { peer } from "@tuki/testing/paths";
-import { test } from "../fixtures/scripted-workspace.ts";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
 
 const message = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
 const removals = (page: Page) => page.getByRole("button", { name: /^Remove attachment,/ });
@@ -287,76 +286,73 @@ test.describe("document labels", () => {
     workspace,
     context,
     page: web,
+    pairPhone,
   }) => {
     const phone = await context.newPage();
-    const { desktop, close } = await openPhone(workspace, phone);
-    try {
-      await attach(desktop, "May.txt", "June.txt");
-      await send(desktop, "Compare these reports");
-      await expect(phone.getByText("[June.txt]")).toBeVisible();
-      for (const page of [desktop, phone]) {
-        if (page === desktop) await page.keyboard.press("Control+f");
-        else {
-          await button(phone, "Thread options").tap();
-          await button(phone, "Find in thread").tap();
-        }
-        const find = page.getByRole("searchbox", { name: "Find in thread" });
-        await find.fill(".TXT");
-        await expect(page.locator(".thread-find output")).toHaveText("1 of 2");
-        const active = () =>
-          page.evaluate(
-            () => [...(CSS.highlights.get("thread-match") ?? [])][0]?.startContainer.textContent,
-          );
-        await expect.poll(active).toContain("May.txt");
-        await button(page, "Next match").click();
-        await expect.poll(active).toContain("June.txt");
-        await find.fill("June.txt");
-        await expect(page.locator(".thread-find output")).toHaveText("1 of 1");
-        await button(page, "Close search").click();
+    const { desktop } = await pairPhone(phone);
+
+    await attach(desktop, "May.txt", "June.txt");
+    await send(desktop, "Compare these reports");
+    await expect(phone.getByText("[June.txt]")).toBeVisible();
+    for (const page of [desktop, phone]) {
+      if (page === desktop) await page.keyboard.press("Control+f");
+      else {
+        await button(phone, "Thread options").tap();
+        await button(phone, "Find in thread").tap();
       }
-      const path = join(workspace.dir, "reports.md");
-      await workspace.application.evaluate(({ dialog }, filePath) => {
-        dialog.showSaveDialog = async () => ({ canceled: false, filePath });
-      }, path);
-      await button(desktop, "Thread menu").click();
-      await desktop.getByRole("menuitem", { name: "Export Markdown" }).click();
-      await expect
-        .poll(() => readFile(path, "utf8").catch(() => ""))
-        .toMatch(/May\.txt[^]*June\.txt/);
-      const markdown = await readFile(path, "utf8");
-      expect(markdown).not.toContain("Attached file ");
-      expect(markdown).not.toContain("private fixture");
-      expect(markdown).not.toContain(Buffer.from("private fixture").toString("base64"));
-      await message(desktop).fill("Save for later");
-      await attach(desktop, "December.txt");
-      const review = async () => {
-        await desktop.locator(".message.user").hover();
-        await button(desktop, "Reuse prompt").click();
-      };
-      await review();
-      const dialog = desktop.getByRole("dialog", { name: "Reuse prompt text?" });
-      await expect(dialog).toContainText("May.txt, June.txt");
-      await expect(dialog).toContainText("December.txt");
-      await dialog.getByRole("button", { name: "Cancel" }).click();
-      await expect(message(desktop)).toHaveValue("Save for later");
-      await review();
-      const confirm = button(desktop, "Replace text and keep files");
-      await confirm.click();
-      await expect(message(web)).toHaveValue("Compare these reports");
-      await expect(message(desktop)).toHaveValue("Compare these reports");
-      await message(desktop).press("ControlOrMeta+z");
-      await expect(message(desktop)).toHaveValue("Save for later");
-      await expect(message(web)).toHaveValue("Save for later");
-      await review();
-      await message(web).fill("Newer draft");
-      await expect(confirm).toBeDisabled();
-      await desktop.keyboard.press("Escape");
-      await expect(message(desktop)).toHaveValue("Newer draft");
-      await expect(button(web, "Remove attachment, December.txt")).toBeVisible();
-      await expect(web.locator(".message.user")).toHaveCount(1);
-    } finally {
-      await phone.close();
-      await close();
+      const find = page.getByRole("searchbox", { name: "Find in thread" });
+      await find.fill(".TXT");
+      await expect(page.locator(".thread-find output")).toHaveText("1 of 2");
+      const active = () =>
+        page.evaluate(
+          () => [...(CSS.highlights.get("thread-match") ?? [])][0]?.startContainer.textContent,
+        );
+      await expect.poll(active).toContain("May.txt");
+      await button(page, "Next match").click();
+      await expect.poll(active).toContain("June.txt");
+      await find.fill("June.txt");
+      await expect(page.locator(".thread-find output")).toHaveText("1 of 1");
+      await button(page, "Close search").click();
     }
+    const path = join(workspace.dir, "reports.md");
+    await workspace.application.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, path);
+    await button(desktop, "Thread menu").click();
+    await desktop.getByRole("menuitem", { name: "Export Markdown" }).click();
+    await expect
+      .poll(() => readFile(path, "utf8").catch(() => ""))
+      .toMatch(/May\.txt[^]*June\.txt/);
+    const markdown = await readFile(path, "utf8");
+    expect(markdown).not.toContain("Attached file ");
+    expect(markdown).not.toContain("private fixture");
+    expect(markdown).not.toContain(Buffer.from("private fixture").toString("base64"));
+    await message(desktop).fill("Save for later");
+    await attach(desktop, "December.txt");
+    const review = async () => {
+      await desktop.locator(".message.user").hover();
+      await button(desktop, "Reuse prompt").click();
+    };
+    await review();
+    const dialog = desktop.getByRole("dialog", { name: "Reuse prompt text?" });
+    await expect(dialog).toContainText("May.txt, June.txt");
+    await expect(dialog).toContainText("December.txt");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(message(desktop)).toHaveValue("Save for later");
+    await review();
+    const confirm = button(desktop, "Replace text and keep files");
+    await confirm.click();
+    await expect(message(web)).toHaveValue("Compare these reports");
+    await expect(message(desktop)).toHaveValue("Compare these reports");
+    await message(desktop).press("ControlOrMeta+z");
+    await expect(message(desktop)).toHaveValue("Save for later");
+    await expect(message(web)).toHaveValue("Save for later");
+    await review();
+    await message(web).fill("Newer draft");
+    await expect(confirm).toBeDisabled();
+    await desktop.keyboard.press("Escape");
+    await expect(message(desktop)).toHaveValue("Newer draft");
+    await expect(button(web, "Remove attachment, December.txt")).toBeVisible();
+    await expect(web.locator(".message.user")).toHaveCount(1);
   });
 });

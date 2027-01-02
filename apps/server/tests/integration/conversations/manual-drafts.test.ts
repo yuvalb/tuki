@@ -5,6 +5,7 @@ import { test } from "node:test";
 import type { WorkEdit } from "@tuki/protocol";
 import {
   connect,
+  newThread,
   primary,
   profileDir,
   restartAfter,
@@ -16,14 +17,7 @@ useServer();
 
 test("two viewers and a retry after restart keep one manual draft, including cleared text", async () => {
   const root = profileDir();
-  const create = (draft: string) =>
-    primary.request({
-      type: "newThread",
-      root,
-      draft,
-      provider: "claude",
-      parentId: null,
-    });
+  const create = (draft: string) => primary.request(newThread(root, { provider: "claude", draft }));
   const ownerId = await create("Keep parent edits");
   const threadId = await create("Another selection");
   const scope = { threadId, root };
@@ -92,13 +86,7 @@ test("two viewers and a retry after restart keep one manual draft, including cle
   // A pre-existing child with the same text has no task identity.
   const legacy = await (
     await connect(ownerId)
-  ).request({
-    type: "newThread",
-    root,
-    provider: "claude",
-    draft: title,
-    parentId: ownerId,
-  });
+  ).request(newThread(root, { provider: "claude", parentId: ownerId, draft: title }));
   const linked = async () =>
     Object.values((await connect(threadId)).views[0].threads).filter(
       (t) => t.manualTaskId === taskId,

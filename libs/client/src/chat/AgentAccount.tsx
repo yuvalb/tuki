@@ -1,3 +1,4 @@
+import { observeRequest } from "../observeRequest";
 import { Question } from "./Question";
 import { ResumeQueueButton } from "./PromptQueue";
 import { ModelProviders } from "./SessionDialogs";
@@ -46,20 +47,14 @@ export function AgentAccount(props: AccountTarget & { close: () => void }) {
     logout: false,
   });
   useEffect(() => {
-    let done = false;
-    void host.platform.agents
-      .account({ id, provider, workspace, browserAccess: false }, request)
-      .then((result) => {
-        if (done) return;
+    return observeRequest(
+      host.platform.agents.account({ id, provider, workspace, browserAccess: false }, request),
+      (result) => {
         if (result.type === "question") setQuestion(result);
         else setAccount(result);
-      })
-      .catch((e) => {
-        if (!done) setError(String(e));
-      });
-    return () => {
-      done = true;
-    };
+      },
+      (e) => setError(String(e)),
+    );
   }, [provider, workspace, request, id]);
   function submit(method: string | null) {
     setAccount(undefined);

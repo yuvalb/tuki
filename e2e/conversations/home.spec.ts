@@ -4,8 +4,7 @@ import { mkdir } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { openLinkedHost } from "@tuki/testing/linked-hosts";
 import { peer } from "@tuki/testing/paths";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
-import { test } from "../fixtures/scripted-workspace.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
 
 test.use({ ignoreHTTPSErrors: true, trace: "off" });
 
@@ -159,44 +158,35 @@ async function interruptOpening(web: Page, dropRequest: boolean) {
 }
 
 test("paired Home recovers the same No Project draft after losing the reply", async ({
-  browser,
-  workspace,
+  pairPhone,
+  isolatedPhone: phone,
 }) => {
-  const phone = await browser.newPage({
-    hasTouch: true,
-    ignoreHTTPSErrors: true,
-    viewport: { width: 390, height: 844 },
-  });
   const { attempts } = await interruptOpening(phone, false);
-  const { desktop, close } = await openPhone(workspace, phone);
-  try {
-    await enable(desktop);
-    await home(desktop).click();
-    await button(phone, "Threads").tap();
-    await button(phone, "Home").tap();
-    await phone.getByRole("combobox", { name: "Project" }).selectOption("");
-    await prompt(phone).fill("Check the ferry times");
-    await button(phone, "Open thread").tap();
-    const rows = section(desktop, "Recent work").getByRole("button");
-    await expect(rows).toHaveCount(1);
-    await rows.click();
-    await expect(message(desktop)).toHaveValue("Check the ferry times");
-    await message(desktop).fill("Keep the later ferry");
-    await home(desktop).click();
-    const retry = button(phone, "Retry opening");
-    await expect(retry).toBeEnabled({ timeout: 25000 });
-    await expect(prompt(phone)).toHaveValue("Check the ferry times");
-    expect(attempts).toHaveLength(1);
-    await phone.setViewportSize({ width: 320, height: 640 });
-    expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-    await retry.tap();
-    await expect(message(phone)).toHaveValue("Keep the later ferry");
-    await expect(rows).toHaveCount(1);
-    expect(attempts).toEqual([expect.any(String), attempts[0]]);
-  } finally {
-    await phone.close();
-    await close();
-  }
+  const { desktop } = await pairPhone(phone);
+
+  await enable(desktop);
+  await home(desktop).click();
+  await button(phone, "Threads").tap();
+  await button(phone, "Home").tap();
+  await phone.getByRole("combobox", { name: "Project" }).selectOption("");
+  await prompt(phone).fill("Check the ferry times");
+  await button(phone, "Open thread").tap();
+  const rows = section(desktop, "Recent work").getByRole("button");
+  await expect(rows).toHaveCount(1);
+  await rows.click();
+  await expect(message(desktop)).toHaveValue("Check the ferry times");
+  await message(desktop).fill("Keep the later ferry");
+  await home(desktop).click();
+  const retry = button(phone, "Retry opening");
+  await expect(retry).toBeEnabled({ timeout: 25000 });
+  await expect(prompt(phone)).toHaveValue("Check the ferry times");
+  expect(attempts).toHaveLength(1);
+  await phone.setViewportSize({ width: 320, height: 640 });
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await retry.tap();
+  await expect(message(phone)).toHaveValue("Keep the later ferry");
+  await expect(rows).toHaveCount(1);
+  expect(attempts).toEqual([expect.any(String), attempts[0]]);
 });
 
 for (const loss of ["reply", "request", "stall"] as const) {
@@ -416,9 +406,9 @@ test("Home keeps drafts on the chosen host through a switch and revocation", asy
 });
 
 test("a stale Home editor keeps edits for review and an untouched phone sends nothing", async ({
-  browser,
   page: web,
-  workspace,
+  pairPhone,
+  isolatedPhone: phone,
 }) => {
   let delayed = false;
   const held: (() => void)[] = [];
@@ -435,11 +425,7 @@ test("a stale Home editor keeps edits for review and an untouched phone sends no
       else socket.send(frame);
     });
   });
-  const phone = await browser.newPage({
-    hasTouch: true,
-    ignoreHTTPSErrors: true,
-    viewport: { width: 320, height: 640 },
-  });
+  await phone.setViewportSize({ width: 320, height: 640 });
   let writes = 0;
   await phone.routeWebSocket("**/client", (socket) => {
     const server = socket.connectToServer();
@@ -448,73 +434,69 @@ test("a stale Home editor keeps edits for review and an untouched phone sends no
       server.send(frame);
     });
   });
-  const { desktop, close } = await openPhone(workspace, phone);
-  try {
-    await enable(desktop);
-    await home(desktop).click();
-    await home(web).click();
-    await button(phone, "Threads").tap();
-    await button(phone, "Home").tap();
-    await button(web, "Customize Home").press("Enter");
-    await button(phone, "Customize Home").tap();
-    await button(web, "Move New prompt down").press("Enter");
-    delayed = true;
-    await button(phone, "Hide Running").tap();
-    await button(phone, "Done").tap();
-    const hidden = ["New prompt", "Needs attention", "Recent work"];
-    await expect(headings(desktop)).toHaveText(hidden);
-    await button(web, "Done").press("Enter");
-    const editor = web.getByRole("group", { name: "Customize Home" });
-    await expect(editor.getByRole("alert")).toContainText("Home changed");
-    await expect(editor).toBeFocused();
-    expect(saves).toEqual([[]]);
-    delayed = false;
-    for (const deliver of held.splice(0)) deliver();
-    await expect(editor.locator("li > span")).toHaveText([
-      "Needs attention",
-      "New prompt",
-      "Running",
-      "Recent work",
-    ]);
-    await expect(button(web, "Hide Running")).toBeVisible();
-    await web.keyboard.press("Escape");
-    await expect(button(web, "Customize Home")).toBeFocused();
-    await expect(headings(web)).toHaveText(hidden);
+  const { desktop } = await pairPhone(phone);
 
-    await button(phone, "Customize Home").tap();
-    await button(desktop, "Customize Home").press("Enter");
-    await button(desktop, "Show Running").press("Enter");
-    await button(desktop, "Move Running down").press("Enter");
-    await button(desktop, "Done").press("Enter");
-    const reordered = [...hidden, "Running"];
-    await expect(headings(web)).toHaveText(reordered);
-    await button(phone, "Done").tap();
-    for (const page of [phone, desktop, web]) await expect(headings(page)).toHaveText(reordered);
-    expect(writes).toBe(1);
-    await desktop.reload();
-    await home(desktop).click();
-    await expect(headings(desktop)).toHaveText(reordered);
+  await enable(desktop);
+  await home(desktop).click();
+  await home(web).click();
+  await button(phone, "Threads").tap();
+  await button(phone, "Home").tap();
+  await button(web, "Customize Home").press("Enter");
+  await button(phone, "Customize Home").tap();
+  await button(web, "Move New prompt down").press("Enter");
+  delayed = true;
+  await button(phone, "Hide Running").tap();
+  await button(phone, "Done").tap();
+  const hidden = ["New prompt", "Needs attention", "Recent work"];
+  await expect(headings(desktop)).toHaveText(hidden);
+  await button(web, "Done").press("Enter");
+  const editor = web.getByRole("group", { name: "Customize Home" });
+  await expect(editor.getByRole("alert")).toContainText("Home changed");
+  await expect(editor).toBeFocused();
+  expect(saves).toEqual([[]]);
+  delayed = false;
+  for (const deliver of held.splice(0)) deliver();
+  await expect(editor.locator("li > span")).toHaveText([
+    "Needs attention",
+    "New prompt",
+    "Running",
+    "Recent work",
+  ]);
+  await expect(button(web, "Hide Running")).toBeVisible();
+  await web.keyboard.press("Escape");
+  await expect(button(web, "Customize Home")).toBeFocused();
+  await expect(headings(web)).toHaveText(hidden);
 
-    await button(phone, "Customize Home").tap();
-    await button(phone, "Hide Recent work").tap();
-    await button(desktop, "Customize Home").click();
-    await button(desktop, "Move Running up").click();
-    await button(desktop, "Done").click();
-    await expect(headings(web).last()).toHaveText("Recent work");
-    await button(phone, "Done").tap();
-    await expect(phone.locator(".home").getByRole("alert")).toContainText("Home changed");
-    await expect(button(phone, "Show Recent work")).toBeVisible();
-    await button(phone, "Cancel").tap();
-    await expect(headings(phone)).toHaveText([
-      "New prompt",
-      "Needs attention",
-      "Running",
-      "Recent work",
-    ]);
-  } finally {
-    await phone.close();
-    await close();
-  }
+  await button(phone, "Customize Home").tap();
+  await button(desktop, "Customize Home").press("Enter");
+  await button(desktop, "Show Running").press("Enter");
+  await button(desktop, "Move Running down").press("Enter");
+  await button(desktop, "Done").press("Enter");
+  const reordered = [...hidden, "Running"];
+  await expect(headings(web)).toHaveText(reordered);
+  await button(phone, "Done").tap();
+  for (const page of [phone, desktop, web]) await expect(headings(page)).toHaveText(reordered);
+  expect(writes).toBe(1);
+  await desktop.reload();
+  await home(desktop).click();
+  await expect(headings(desktop)).toHaveText(reordered);
+
+  await button(phone, "Customize Home").tap();
+  await button(phone, "Hide Recent work").tap();
+  await button(desktop, "Customize Home").click();
+  await button(desktop, "Move Running up").click();
+  await button(desktop, "Done").click();
+  await expect(headings(web).last()).toHaveText("Recent work");
+  await button(phone, "Done").tap();
+  await expect(phone.locator(".home").getByRole("alert")).toContainText("Home changed");
+  await expect(button(phone, "Show Recent work")).toBeVisible();
+  await button(phone, "Cancel").tap();
+  await expect(headings(phone)).toHaveText([
+    "New prompt",
+    "Needs attention",
+    "Running",
+    "Recent work",
+  ]);
 });
 
 test("a disconnected Home save keeps its original layout until an explicit retry", async ({
@@ -563,75 +545,68 @@ test("a disconnected Home save keeps its original layout until an explicit retry
 });
 
 test("the arrangement follows a keyboard, a touch screen and a restart", async ({
-  browser,
   page: web,
   workspace,
+  pairPhone,
+  isolatedPhone: phone,
 }) => {
-  const phone = await browser.newPage({
-    hasTouch: true,
-    ignoreHTTPSErrors: true,
-    viewport: { width: 320, height: 640 },
-  });
-  const { desktop, close } = await openPhone(workspace, phone);
-  try {
-    await button(phone, "Threads").tap();
-    await expect(button(phone, "Home")).toHaveCount(0);
-    await enable(desktop);
-    await home(desktop).click();
-    await expect(headings(desktop)).toHaveText([
-      "New prompt",
-      "Needs attention",
-      "Running",
-      "Recent work",
-    ]);
-    await button(desktop, "Customize Home").press("Enter");
-    await expect(desktop.getByRole("group", { name: "Customize Home" })).toBeFocused();
-    await desktop.keyboard.press("Tab");
-    await expect(button(desktop, "Move New prompt down")).toBeFocused();
-    await desktop.keyboard.press("Enter");
-    await desktop.keyboard.press("Enter");
-    await expect(desktop.locator(".home").getByRole("status")).toHaveText(
-      "New prompt, position 3 of 4",
-    );
-    await button(desktop, "Hide Running").press("Space");
-    await button(desktop, "Done").press("Enter");
-    const arranged = ["Needs attention", "New prompt", "Recent work"];
-    await expect(headings(desktop)).toHaveText(arranged);
-    await expect(button(desktop, "Customize Home")).toBeFocused();
+  await phone.setViewportSize({ width: 320, height: 640 });
+  const { desktop } = await pairPhone(phone);
 
-    await button(phone, "Home").tap();
-    await expect(headings(phone)).toHaveText(arranged);
-    await button(phone, "Customize Home").tap();
-    await button(phone, "Move Recent work up").tap();
-    await button(phone, "Show Running").tap();
-    await button(phone, "Done").tap();
-    const shared = ["Needs attention", "Running", "Recent work", "New prompt"];
-    for (const page of [phone, desktop]) await expect(headings(page)).toHaveText(shared);
+  await button(phone, "Threads").tap();
+  await expect(button(phone, "Home")).toHaveCount(0);
+  await enable(desktop);
+  await home(desktop).click();
+  await expect(headings(desktop)).toHaveText([
+    "New prompt",
+    "Needs attention",
+    "Running",
+    "Recent work",
+  ]);
+  await button(desktop, "Customize Home").press("Enter");
+  await expect(desktop.getByRole("group", { name: "Customize Home" })).toBeFocused();
+  await desktop.keyboard.press("Tab");
+  await expect(button(desktop, "Move New prompt down")).toBeFocused();
+  await desktop.keyboard.press("Enter");
+  await desktop.keyboard.press("Enter");
+  await expect(desktop.locator(".home").getByRole("status")).toHaveText(
+    "New prompt, position 3 of 4",
+  );
+  await button(desktop, "Hide Running").press("Space");
+  await button(desktop, "Done").press("Enter");
+  const arranged = ["Needs attention", "New prompt", "Recent work"];
+  await expect(headings(desktop)).toHaveText(arranged);
+  await expect(button(desktop, "Customize Home")).toBeFocused();
 
-    // Tuki still starts in the last conversation. Home returns as it was arranged.
-    for (const page of [desktop, web, phone]) {
-      await page.reload();
-      await expect(message(page)).toBeVisible();
-      await expect(page.locator(".home")).toHaveCount(0);
-    }
-    await home(web).click();
-    await expect(headings(web)).toHaveText(shared);
-    await phone.close();
-    await workspace.close();
-    const reopened = await workspace.open(peer);
-    await expect(reopened.locator(".home")).toHaveCount(0);
-    await home(reopened).click();
-    await expect(headings(reopened)).toHaveText(shared);
-    await reopened.keyboard.press("Control+Comma");
-    await reopened.getByRole("button", { name: "Lab", exact: true }).click();
-    await reopened.getByRole("switch", { name: "Home", exact: true }).click();
-    await reopened.keyboard.press("Escape");
-    await expect(message(reopened)).toBeVisible();
-    await expect(home(reopened)).toHaveCount(0);
-  } finally {
-    await phone.close();
-    await close();
+  await button(phone, "Home").tap();
+  await expect(headings(phone)).toHaveText(arranged);
+  await button(phone, "Customize Home").tap();
+  await button(phone, "Move Recent work up").tap();
+  await button(phone, "Show Running").tap();
+  await button(phone, "Done").tap();
+  const shared = ["Needs attention", "Running", "Recent work", "New prompt"];
+  for (const page of [phone, desktop]) await expect(headings(page)).toHaveText(shared);
+
+  // Tuki still starts in the last conversation. Home returns as it was arranged.
+  for (const page of [desktop, web, phone]) {
+    await page.reload();
+    await expect(message(page)).toBeVisible();
+    await expect(page.locator(".home")).toHaveCount(0);
   }
+  await home(web).click();
+  await expect(headings(web)).toHaveText(shared);
+  await phone.close();
+  await workspace.close();
+  const reopened = await workspace.open(peer);
+  await expect(reopened.locator(".home")).toHaveCount(0);
+  await home(reopened).click();
+  await expect(headings(reopened)).toHaveText(shared);
+  await reopened.keyboard.press("Control+Comma");
+  await reopened.getByRole("button", { name: "Lab", exact: true }).click();
+  await reopened.getByRole("switch", { name: "Home", exact: true }).click();
+  await reopened.keyboard.press("Escape");
+  await expect(message(reopened)).toBeVisible();
+  await expect(home(reopened)).toHaveCount(0);
 });
 
 test("Home and the palette keep drafts and skip unused projects", async ({

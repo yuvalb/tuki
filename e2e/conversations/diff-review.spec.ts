@@ -3,8 +3,8 @@ import { execFileSync } from "node:child_process";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { peer } from "@tuki/testing/paths";
-import { startAgent, test } from "../fixtures/scripted-workspace.ts";
-import { openPhone } from "../fixtures/phone-browser.ts";
+import { startAgent } from "../fixtures/scripted-workspace.ts";
+import { test } from "../fixtures/phone-browser.ts";
 
 async function routes(dir: string) {
   const git = (...args: string[]) =>
@@ -135,32 +135,29 @@ test.describe("paired phone", () => {
   test("touch review keeps a comment until removal is confirmed", async ({
     workspace,
     context,
+    pairPhone,
   }) => {
     await routes(workspace.dir);
     const phone = await context.newPage();
-    const { desktop, close } = await openPhone(workspace, phone);
-    try {
-      const button = (name: string) => phone.getByRole("button", { name, exact: true });
-      await button("Changes").tap();
-      await phone.getByRole("button", { name: /M routes.txt/ }).tap();
-      const line = button("Comment on added line 2");
-      await line.tap();
-      await phone
-        .getByRole("textbox", { name: "Comment", exact: true })
-        .fill("Never remove the route");
-      await button("Add comment").tap();
-      await button("Review comments (1)").tap();
-      await button("Remove comment 1 on routes.txt added line 2").tap();
-      await expect(button("Keep comment")).toBeInViewport();
-      await expect(button("Remove comment")).toBeInViewport();
-      await button("Keep comment").tap();
-      await button("Back").tap();
-      await expect(line).toHaveAttribute("aria-description", "1 comment");
-      await expect(desktop.locator(".message.user")).toHaveCount(0);
-      await expect(message(desktop)).toHaveValue("");
-    } finally {
-      await phone.close();
-      await close();
-    }
+    const { desktop } = await pairPhone(phone);
+
+    const button = (name: string) => phone.getByRole("button", { name, exact: true });
+    await button("Changes").tap();
+    await phone.getByRole("button", { name: /M routes.txt/ }).tap();
+    const line = button("Comment on added line 2");
+    await line.tap();
+    await phone
+      .getByRole("textbox", { name: "Comment", exact: true })
+      .fill("Never remove the route");
+    await button("Add comment").tap();
+    await button("Review comments (1)").tap();
+    await button("Remove comment 1 on routes.txt added line 2").tap();
+    await expect(button("Keep comment")).toBeInViewport();
+    await expect(button("Remove comment")).toBeInViewport();
+    await button("Keep comment").tap();
+    await button("Back").tap();
+    await expect(line).toHaveAttribute("aria-description", "1 comment");
+    await expect(desktop.locator(".message.user")).toHaveCount(0);
+    await expect(message(desktop)).toHaveValue("");
   });
 });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import type { AgentAccountStatus } from "@tuki/protocol";
 import { start, type Harness } from "./prompt-harness.ts";
+import { newThread } from "@tuki/testing/workspace-rpc";
 
 const adapter = "failures.ts";
 // Starting an agent can take seconds on a busy computer.
@@ -155,13 +156,7 @@ for (const version of ["v1", "v2"])
     // Another conversation in the same project reports usage without a new sign-in.
     w.set("mode", "ok");
     w.set("usage", "");
-    await w.command({
-      type: "newThread",
-      root: w.workspace,
-      provider: w.provider()!,
-      parentId: null,
-      draft: "",
-    });
+    await w.command(newThread(w.workspace, { provider: w.provider()! }));
     await t.waitFor(() => assert.notEqual(w.selected(), refused), slow);
     await w.submit("Check the tests");
     await t.waitFor(async () => assert.match((await status())?.quota.join() ?? "", /30%/), {
@@ -326,13 +321,7 @@ test("an archived conversation keeps its draft and queue until it is restored", 
   const id = w.thread()!.id;
   await w.request({ type: "setDraft", draft: "Unsent draft" });
   const stale = await w.otherViewer();
-  await w.command({
-    type: "newThread",
-    root: w.workspace,
-    provider: null,
-    draft: "",
-    parentId: null,
-  });
+  await w.command(newThread(w.workspace));
   await w.command({
     type: "thread",
     threadId: id,

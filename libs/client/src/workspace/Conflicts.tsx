@@ -1,3 +1,4 @@
+import { observeRequest } from "../observeRequest";
 import { useEffect, useState } from "react";
 import type {
   ConflictFile,
@@ -53,11 +54,14 @@ function Resolution({
   const [error, setError] = useState("");
   useEffect(() => {
     if (!supported) return;
-    let current = true;
-    void platform.remote
-      .request({ type: "repository", root, target, action: { type: "conflictPreview", path } })
-      .then((result) => {
-        if (!current) return;
+    return observeRequest(
+      platform.remote.request({
+        type: "repository",
+        root,
+        target,
+        action: { type: "conflictPreview", path },
+      }),
+      (result) => {
         if (
           result?.path !== path ||
           typeof result.binary !== "boolean" ||
@@ -68,13 +72,10 @@ function Resolution({
         ) {
           setError("The conflict preview is incomplete.");
         } else setPreview(result);
-      })
-      .catch((reason: Error) => {
-        if (current) setError(reason.message || "Cannot preview this file.");
-      });
-    return () => {
-      current = false;
-    };
+      },
+      (reason) =>
+        setError((reason instanceof Error && reason.message) || "Cannot preview this file."),
+    );
   }, [path, root, target, platform, supported]);
   if (!supported || error)
     return (

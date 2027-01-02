@@ -1,3 +1,4 @@
+import { observeRequest, requestMessage } from "../observeRequest";
 import * as Dialog from "@radix-ui/react-dialog";
 import type { ContextPreview, ContextUnifier as Review, WorkspaceCommand } from "@tuki/protocol";
 import { RefreshCw, X } from "lucide-react";
@@ -12,14 +13,11 @@ function Preview({ revision, id }: { revision: string; id: string }) {
   const [preview, setPreview] = useState<ContextPreview>();
   const [error, setError] = useState("");
   useEffect(() => {
-    let active = true;
-    void host.platform.remote
-      .request({ type: "previewImport", revision, id })
-      .then((data) => active && setPreview(data))
-      .catch((e: Error) => active && setError(e.message));
-    return () => {
-      active = false;
-    };
+    return observeRequest(
+      host.platform.remote.request({ type: "previewImport", revision, id }),
+      setPreview,
+      (e) => setError(requestMessage(e)),
+    );
   }, [id, revision]);
   if (error) return <p role="alert">{error}</p>;
   if (!preview) return <p role="status">Reading preview…</p>;
@@ -45,14 +43,11 @@ function ReviewContexts() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   useEffect(() => {
-    let active = true;
-    void host.platform.remote
-      .request({ type: "reviewContexts" })
-      .then((data) => active && setReview(data))
-      .catch((e: Error) => active && setError(e.message));
-    return () => {
-      active = false;
-    };
+    return observeRequest(
+      host.platform.remote.request({ type: "reviewContexts" }),
+      setReview,
+      (e) => setError(requestMessage(e)),
+    );
   }, [refresh]);
 
   async function apply(command: Change) {

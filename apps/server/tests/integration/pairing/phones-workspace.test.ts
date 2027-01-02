@@ -12,6 +12,7 @@ import {
   connect,
   connectViewer,
   createRpcProfile,
+  newThread,
   primary,
   profileDir,
   requiredChat,
@@ -32,13 +33,7 @@ test("a paired viewer sees live output but cannot stop a single execution", asyn
   await restartAfter(0, { remotePort: port, codexFlag: "--live", dataDir: profile.path });
   const { root } = await primary.request({ type: "projects" });
   const text = "Run live checks";
-  const id = await primary.request({
-    type: "newThread",
-    provider: "codex",
-    root,
-    parentId: null,
-    draft: text,
-  });
+  const id = await primary.request(newThread(root, { provider: "codex", draft: text }));
   const { viewer } = await browser(port, false, id);
   const { act } = thread(primary, id);
   await act({ type: "submit", text });
@@ -762,8 +757,8 @@ test("a draft typed during a thread switch stays in the saved thread it was type
   const other = await connect();
   const saved = other.views[0].selected;
   const { viewer } = await browser(port, false, saved);
-  const open = { type: "newThread", root: folder.path, provider: null, draft: "", parentId: null };
-  await viewer.request(open as WorkspaceCommand);
+  const open = newThread(folder.path);
+  await viewer.request(open);
   await t.waitFor(() => assert.notEqual(viewer.views.at(-1)?.selected, saved));
   const late = (threadId: string, action: object) =>
     viewer.request({ type: "thread", threadId, action } as WorkspaceCommand);
@@ -772,7 +767,7 @@ test("a draft typed during a thread switch stays in the saved thread it was type
     assert.ok(other.views.some((view) => view.threads?.[saved]?.draft === "River trail")),
   );
   await assert.rejects(late(saved, { type: "submit", text: "River trail" }), /unavailable/);
-  await other.request(open as WorkspaceCommand);
+  await other.request(open);
   await t.waitFor(() => assert.notEqual(other.views.at(-1)?.selected, saved));
   await assert.rejects(
     late(other.views.at(-1)!.selected, { type: "setDraft", draft: "Overwrite" }),

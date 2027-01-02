@@ -1,3 +1,4 @@
+import { observeRequest } from "../observeRequest";
 import { sideChatLabels } from "../model/chatLabels";
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { GithubItem, GithubPullMatch } from "@tuki/protocol";
@@ -179,18 +180,13 @@ export function usePromptSuggestions(
         : undefined,
     );
     if (!mention) return;
-    let current = true;
-    void host.platform.workspace
-      .query(workspace, { type: "paths" })
-      .then((page) => {
-        if (current && page.type === "paths") setFiles({ workspace, page });
-      })
-      .catch(() => {
-        if (current) setFiles({ workspace, error: "Could not read project files." });
-      });
-    return () => {
-      current = false;
-    };
+    return observeRequest(
+      host.platform.workspace.query(workspace, { type: "paths" }),
+      (page) => {
+        if (page.type === "paths") setFiles({ workspace, page });
+      },
+      () => setFiles({ workspace, error: "Could not read project files." }),
+    );
   }, [workspace, id, mention]);
   const result = files?.workspace === workspace ? files : undefined;
   const found = usePathSearch(workspace, mention ? result?.page : undefined, needle);

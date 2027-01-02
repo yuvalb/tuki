@@ -3,12 +3,11 @@ import { useEffect, useEffectEvent, useState, useRef } from "react";
 import type { RepositoryTarget } from "@tuki/protocol";
 import type { WorkspacePage, WorkspaceQuery } from "../platform/workspace";
 import { useHost } from "../host/host";
+import { requestMessage } from "../observeRequest";
 import { useWorkspaceRefresh } from "./useWorkspaceRefresh";
 
 export function errorText(reason: unknown) {
-  return reason instanceof Error
-    ? reason.message.replace(/^Error invoking remote method .*?: (?:Error: )?/, "")
-    : "The operation failed. Refresh and try again.";
+  return requestMessage(reason).replace(/^Error invoking remote method .*?: (?:Error: )?/, "");
 }
 
 export type Workspace = ReturnType<typeof useWorkspacePage>;

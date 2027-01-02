@@ -1,34 +1,30 @@
 import { expect, type Page } from "@playwright/test";
 import { peer } from "@tuki/testing/paths";
-import { test } from "../fixtures/scripted-workspace.ts";
-import { button, openPhone } from "../fixtures/phone-browser.ts";
+import { button, test } from "../fixtures/phone-browser.ts";
 const composer = (page: Page) => page.getByRole("textbox", { name: "Message", exact: true });
 test.use({ ignoreHTTPSErrors: true });
 test("a dropped answer stays readable and Retry fetches it without losing the phone draft", async ({
-  workspace,
   page,
+  pairPhone,
 }) => {
-  const { desktop, close } = await openPhone(workspace, page);
-  try {
-    let requests = 0;
-    await page.route("**/assets/Answer-*.js", (route) =>
-      ++requests === 1 ? route.abort("connectionreset") : route.continue(),
-    );
-    await composer(desktop).fill("orchard notes");
-    await composer(desktop).press("Enter");
-    await expect(button(page, "Retry")).toBeVisible();
-    await expect(page.getByText("Received: orchard notes", { exact: true })).toBeVisible();
-    await composer(page).fill("Next question");
-    await button(page, "Retry").click();
-    await expect(page.locator(".message .prose:not(.plain-text)").last()).toContainText(
-      "orchard notes",
-    );
-    expect(requests).toBe(2);
-    await expect(composer(page)).toHaveValue("Next question");
-    await expect(composer(desktop)).toHaveValue("Next question");
-  } finally {
-    await close();
-  }
+  const { desktop } = await pairPhone(page);
+
+  let requests = 0;
+  await page.route("**/assets/Answer-*.js", (route) =>
+    ++requests === 1 ? route.abort("connectionreset") : route.continue(),
+  );
+  await composer(desktop).fill("orchard notes");
+  await composer(desktop).press("Enter");
+  await expect(button(page, "Retry")).toBeVisible();
+  await expect(page.getByText("Received: orchard notes", { exact: true })).toBeVisible();
+  await composer(page).fill("Next question");
+  await button(page, "Retry").click();
+  await expect(page.locator(".message .prose:not(.plain-text)").last()).toContainText(
+    "orchard notes",
+  );
+  expect(requests).toBe(2);
+  await expect(composer(page)).toHaveValue("Next question");
+  await expect(composer(desktop)).toHaveValue("Next question");
 });
 for (const panel of ["Browser", "Project activity"]) {
   test(panel + " survives missing assets after an update", async ({ workspace, page }) => {

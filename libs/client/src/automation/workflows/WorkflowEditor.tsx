@@ -1,3 +1,4 @@
+import { observeRequest } from "../../observeRequest";
 import { previewFor, useModelPreviews } from "../../chat/modelPreviews";
 import { editorDrafts, useDiscard } from "../../host/editorDrafts";
 import { useLayoutEffect, useEffect, useId, useState } from "react";
@@ -151,23 +152,16 @@ function ActionField({
   useEffect(() => {
     setCatalog(undefined);
     if (!threadId || !host.platform?.remote) return;
-    let active = true;
-    void host.platform.remote
-      .request({
+    return observeRequest(
+      host.platform.remote.request({
         type: "projectActions",
         root,
         threadId,
         operation: { type: "inspect" },
-      })
-      .then((data) => {
-        if (active) setCatalog(data);
-      })
-      .catch(() => {
-        if (active) setCatalog(null);
-      });
-    return () => {
-      active = false;
-    };
+      }),
+      setCatalog,
+      () => setCatalog(null),
+    );
   }, [root, threadId]);
   const actions = catalog && !catalog.conflict ? [...catalog.local, ...catalog.shared] : [];
   const action = actions.find((a) => a.id === value);

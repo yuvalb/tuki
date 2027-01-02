@@ -11,6 +11,8 @@ import {
   connect,
   createRpcProfile,
   latestChat,
+  waitForWorkspaceTools,
+  openThread,
   primary,
   requiredChat,
   restartAfter,
@@ -23,23 +25,9 @@ test("new chats use viewer defaults once, without granting existing sessions or 
   const viewer = await connect();
   const { root } = await viewer.request({ type: "projects" });
   const open = async () => {
-    const previous = viewer.views.at(-1)!.selected;
-    await viewer.request({
-      type: "newThread",
-      root,
-      provider: "claude",
-      draft: "",
-      parentId: null,
-    });
-    await t.waitFor(
-      () => {
-        const id = viewer.views.at(-1)!.selected;
-        assert.notEqual(id, previous);
-        assert.ok(latestChat(viewer, id)?.workspaceTools);
-      },
-      { timeout: 15000 },
-    );
-    return thread(viewer, viewer.views.at(-1)!.selected);
+    const id = await openThread(t, viewer, root, { provider: "claude" });
+    await t.waitFor(() => assert.ok(latestChat(viewer, id)?.workspaceTools), { timeout: 15000 });
+    return thread(viewer, id);
   };
   const first = await open();
   const state = () => requiredChat(viewer, first.threadId);
@@ -98,22 +86,12 @@ test("new chats use viewer defaults once, without granting existing sessions or 
 async function workspace(t: TestContext) {
   const client = await connect();
   const { root } = await client.request({ type: "projects" });
-  await client.request({ type: "newThread", root, provider: "claude", draft: "", parentId: null });
-  const ready = () =>
-    client.views.find(
-      (v, i) => i && v.selected !== client.views[0].selected && v.chat?.workspaceTools,
-    );
-  await t.waitFor(() => assert.ok(ready()), { timeout: 15000 });
-  const initial = ready();
-  assert.ok(initial?.chat?.workspaceTools);
-  // Writes are refused until the connection reports its settings.
-  await t.waitFor(() => assert.ok(latestChat(client, initial.selected)?.options.length), {
-    timeout: 15000,
-  });
-  const agent = thread(client, initial.selected);
+  const id = await openThread(t, client, root, { provider: "claude" });
+  const tools = await waitForWorkspaceTools(t, client, id);
+  const agent = thread(client, id);
   await agent.act({ type: "setDraft", draft: "Shared workspace" });
   await agent.act({ type: "setDraft", draft: "" });
-  await agent.access(true, initial.chat.workspaceTools.revision);
+  await agent.access(true, tools.revision);
   return agent;
 }
 
@@ -458,16 +436,9 @@ test("a linked working folder shares web resources while local files stay scoped
     description: "",
   });
   assert.ok(site.revision);
-  await viewer.request({ type: "newThread", root, provider: "claude", draft: "", parentId: null });
-  const selected = () => viewer.views.at(-1)!.selected;
-  await t.waitFor(
-    () => {
-      assert.notEqual(selected(), main.threadId);
-      assert.ok(latestChat(viewer, selected())?.workspaceTools);
-    },
-    { timeout: 15000 },
-  );
-  const linked = thread(viewer, selected());
+  const id = await openThread(t, viewer, root, { provider: "claude" });
+  await t.waitFor(() => assert.ok(latestChat(viewer, id)?.workspaceTools), { timeout: 15000 });
+  const linked = thread(viewer, id);
   assert.deepEqual((await linked.call(t, "tuki_project_resources", { action: "list" })).items, [
     site,
   ]);
@@ -541,9 +512,7 @@ for (const protocol of ["v1", "v2"]) {
         env: { TUKI_TEST_WORKSPACE_MODE: "plan" },
       },
     });
-    await viewer.request({ type: "newThread", root, provider, draft: "", parentId: null });
-    await t.waitFor(() => assert.notEqual(viewer.views.at(-1)!.selected, viewer.views[0].selected));
-    const agent = thread(viewer, viewer.views.at(-1)!.selected);
+    const agent = thread(viewer, await openThread(t, viewer, root, { provider }));
     const observer = await connect(agent.threadId);
     const projectId = observer.views[0].projectFolders!.find((f) => f.primary)!.id!;
     const list = () => observer.request({ type: "projectResources", projectId });
@@ -580,11 +549,7 @@ for (const protocol of ["v1", "v2"]) {
         id: provider,
         agent: { name: "Relay", version: "1", command, enabled: true },
       });
-      await client.request({ type: "newThread", root, provider, draft: "", parentId: null });
-      await t.waitFor(() =>
-        assert.notEqual(client.views.at(-1)!.selected, client.views[0].selected),
-      );
-      const agent = thread(client, client.views.at(-1)!.selected);
+      const agent = thread(client, await openThread(t, client, root, { provider }));
       await agent.act({ type: "connect" });
       const chat = () => requiredChat(client, agent.threadId);
       await t.waitFor(() => assert.equal(chat().status, "ready"), { timeout: 15000 });
@@ -862,16 +827,7 @@ test("theme, preferences and project updates reach other viewers with validated 
   assert.equal(updated.icon, "SB");
   // A viewer editing another project must never replace the whole override map.
   await second.request({ type: "setProjectProvider", root: startup, provider: "codex" });
-  const prior = second.views.at(-1)!.selected;
-  await second.request({
-    type: "newThread",
-    root: startup,
-    provider: null,
-    draft: "Check default provider",
-    parentId: null,
-  });
-  await t.waitFor(() => assert.notEqual(second.views.at(-1)!.selected, prior));
-  const created = second.views.at(-1)!.selected;
+  const created = await openThread(t, second, startup, { draft: "Check default provider" });
   assert.equal((await connect(created)).views[0].threads[created]?.provider, "codex");
   assert.equal((await call(t, "tuki_project_read", { root })).provider, "codex");
   await assert.rejects(
@@ -1041,9 +997,7 @@ test("a delayed approval-mode change blocks delegation through confirmation", as
       env: { TUKI_TEST_MODE_GATE: gate },
     },
   });
-  await viewer.request({ type: "newThread", root, provider, draft: "", parentId: null });
-  await t.waitFor(() => assert.notEqual(viewer.views.at(-1)!.selected, viewer.views[0].selected));
-  const threadId = viewer.views.at(-1)!.selected;
+  const threadId = await openThread(t, viewer, root, { provider });
   const { act } = thread(viewer, threadId);
   await act({ type: "setDraft", draft: "Review access" });
   await act({ type: "setDraft", draft: "" });
@@ -1106,9 +1060,7 @@ test("an agent cannot change the provider for another viewer's unsent draft or a
   const { call } = await workspace(t);
   const other = await connect();
   const { root } = await other.request({ type: "projects" });
-  await other.request({ type: "newThread", root, provider: "claude", draft: "", parentId: null });
-  await t.waitFor(() => assert.notEqual(other.views.at(-1)!.selected, other.views[0].selected));
-  const threadId = other.views.at(-1)!.selected;
+  const threadId = await openThread(t, other, root, { provider: "claude" });
   const { act } = thread(other, threadId);
   const change = () => call(t, "tuki_thread_configure", { threadId, provider: "codex" });
 

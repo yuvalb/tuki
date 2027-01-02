@@ -13,6 +13,7 @@ import {
   connect,
   createRpcProfile,
   latestChat,
+  openThread,
   primary,
   profileDir,
   request,
@@ -41,15 +42,7 @@ async function folderOf(id: string) {
 async function start(t: TestContext, provider: string) {
   const { root } = await request({ type: "projects" });
   const viewer = await connect();
-  await viewer.request({
-    type: "newThread",
-    provider,
-    root,
-    draft: "",
-    parentId: null,
-  });
-  await t.waitFor(() => assert.notEqual(viewer.views.at(-1)!.selected, viewer.views[0].selected));
-  const threadId = viewer.views.at(-1)!.selected;
+  const threadId = await openThread(t, viewer, root, { provider });
   const { act } = thread(viewer, threadId);
   async function ask(text: string) {
     const prefix =
@@ -402,15 +395,7 @@ test("a missing folder stops the account instead of starting signed out", async 
   await rename(folder, folder + "-moved");
   await assert.rejects(account(id, root), /folder is missing/);
   const viewer = await connect();
-  await viewer.request({
-    type: "newThread",
-    provider: id,
-    root,
-    draft: "",
-    parentId: null,
-  });
-  await t.waitFor(() => assert.notEqual(viewer.views.at(-1)!.selected, viewer.views[0].selected));
-  const threadId = viewer.views.at(-1)!.selected;
+  const threadId = await openThread(t, viewer, root, { provider: id });
   await thread(viewer, threadId).act({ type: "connect" });
   await t.waitFor(
     () => assert.match(JSON.stringify(viewer.views), /This account's folder is missing/),
