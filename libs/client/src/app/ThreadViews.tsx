@@ -1,7 +1,15 @@
-import { CheckCircle, Moon } from "lucide-react";
+import { CheckCircle, Folder, Inbox, Moon } from "lucide-react";
 import type { ReactNode } from "react";
 
 export type ThreadView = "snoozed" | "settled";
+
+export function ThreadProject({ icon, scratch }: { icon?: string; scratch: boolean }) {
+  return (
+    <b className="thread-project" aria-hidden="true">
+      {scratch ? <Inbox /> : icon || <Folder />}
+    </b>
+  );
+}
 
 export function ThreadViews({
   snoozed,

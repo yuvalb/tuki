@@ -1036,9 +1036,15 @@ for (const version of [1, 2]) {
 test("routine agent output keeps an indefinite snooze and manual wake preserves the answer", async (t) => {
   const w = await start(t);
   const release = w.hold("prompt");
+  const before = w.thread()!.organizationRevision!;
   await w.submit("Suggest a route");
   await waitForPrompts(t, w, ["Suggest a route"]);
+  await w.wait(() => w.thread()!.organizationRevision !== before);
   const state = { type: "snoozed", until: null } as const;
+  await assert.rejects(
+    w.request({ type: "setOrganization", revision: before, state }),
+    /Thread changed/,
+  );
   await w.request({ type: "setOrganization", revision: w.thread()!.organizationRevision!, state });
   await w.wait(() => w.thread()?.organization?.type === "snoozed");
   release();

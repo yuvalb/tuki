@@ -396,9 +396,36 @@ export const ApprovalActions = meta.story({
 
 export const SnoozedAndSettled = meta.story({
   beforeEach() {
+    const previous = usePreferences.getState().projectIcons;
+    const atlas = "D:/projects/atlas";
+    const checkout = "D:/trees/shore";
+    usePreferences.setState({ projectIcons: { [thread.workspace]: "🌱", [atlas]: "AT" } });
     useChats.setState({
+      projectFolders: [
+        { id: "trails", root: thread.workspace, name: "Trails", kind: "external", primary: true },
+        { id: "atlas", root: atlas, name: "Atlas", kind: "external", primary: true },
+        { id: "atlas", root: checkout, name: "Atlas", kind: "worktree", primary: false },
+        { id: null, root: "D:/scratch", name: "No Project", kind: "scratch", primary: false },
+      ],
       threads: {
         map: thread,
+        shore: {
+          ...thread,
+          id: "shore",
+          workspace: checkout,
+          title: "Update shoreline",
+          parentId: "guide",
+          organization: { type: "settled" },
+          updated: thread.updated - 60000,
+        },
+        notes: {
+          ...thread,
+          id: "notes",
+          workspace: "D:/scratch",
+          title: "Release notes",
+          organization: { type: "settled" },
+          updated: thread.updated - 120000,
+        },
         bridge: {
           ...thread,
           id: "bridge",
@@ -415,6 +442,7 @@ export const SnoozedAndSettled = meta.story({
         },
       },
     });
+    return () => usePreferences.setState({ projectIcons: previous });
   },
   play: async ({ canvas, userEvent }) => {
     const ui = within(document.body);
@@ -427,7 +455,26 @@ export const SnoozedAndSettled = meta.story({
       await userEvent.click(canvas.getByRole("button", { name: section }));
       const group = canvas.getByRole("navigation", { name: section });
       await expect(group).toHaveTextContent(title);
-      within(group).getByText(title).closest("button")!.focus();
+      await expect(
+        group.querySelector(".project, .side-chat-toggle, .automation-history"),
+      ).toBeNull();
+      const row = within(group).getByText(title).closest("button")!;
+      await expect(row).toHaveAccessibleDescription("Trails");
+      await expect(row.querySelector(".thread-project")).toHaveTextContent("🌱");
+      if (section === "Settled") {
+        const names = within(group)
+          .getAllByRole("button")
+          .filter((b) => b.classList.contains("thread-name"));
+        await expect(names.map((b) => b.getAttribute("aria-description"))).toEqual([
+          "Trails",
+          "Atlas",
+          "No Project",
+        ]);
+        await expect(names[1]!.querySelector(".thread-project")).toHaveTextContent("AT");
+        await expect(names[1]!.title).toContain("Atlas");
+        await expect(names[2]!.querySelector(".thread-project svg")).toBeVisible();
+      }
+      row.focus();
       await userEvent.click(within(group).getByRole("button", { name: "Actions for " + title }));
       await userEvent.click(await ui.findByRole("menuitem", { name }));
       await expect(request).toHaveBeenLastCalledWith({
@@ -439,6 +486,19 @@ export const SnoozedAndSettled = meta.story({
     }
     await expect(request).toHaveBeenCalledTimes(2);
     await expect(active).toHaveTextContent(thread.title);
+    const settled = canvas.getByRole("navigation", { name: "Settled" });
+    const { threads } = useChats.getState();
+    useChats.setState({
+      threads: {
+        ...threads,
+        legend: { ...thread, id: "legend", parentId: "guide", sideChat: true, title: "Legend" },
+      },
+    });
+    await waitFor(() => expect(settled.querySelectorAll(":scope > .thread-line")).toHaveLength(4));
+    await expect(settled.querySelector(".side-chat-row .thread-project")).toHaveTextContent("🌱");
+    await expect(settled.querySelector(".side-chat-toggle")).toBeNull();
+    useChats.setState({ threads });
+    await waitFor(() => expect(settled.querySelectorAll(":scope > .thread-line")).toHaveLength(3));
   },
 });
 

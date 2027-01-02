@@ -1,4 +1,4 @@
-import { ThreadViews } from "../app/ThreadViews";
+import { ThreadProject, ThreadViews } from "../app/ThreadViews";
 import { ThreadUndo } from "../app/ThreadDialog";
 import { SwipeSettle } from "./SwipeSettle";
 import { useState } from "react";
@@ -600,7 +600,10 @@ export const SettleControls = meta.story({
         <div className="phone-list">
           <div className="phone-threads">
             <SwipeSettle settle={() => setSelected("settled")}>
-              <button onClick={() => setSelected(undefined)}>Creek repairs</button>
+              <button onClick={() => setSelected(undefined)}>
+                {selected && <ThreadProject icon="TRLS" scratch={false} />}
+                Creek repairs
+              </button>
             </SwipeSettle>
           </div>
         </div>
@@ -618,7 +621,11 @@ export const SettleControls = meta.story({
     const settled = canvas.getByRole("button", { name: "Settled" });
     await userEvent.click(settled);
     await expect(settled).toHaveAttribute("aria-pressed", "true");
+    const icon = canvas.getByText("TRLS");
+    await expect(icon).toBeVisible();
+    await expect(icon.scrollWidth).toBeLessThanOrEqual(icon.clientWidth);
     await userEvent.click(canvas.getByRole("button", { name: "Creek repairs" }));
+    await expect(canvas.queryByText("TRLS")).toBeNull();
     await expect(settled).toHaveAttribute("aria-pressed", "false");
     await expect(canvas.getByRole("status")).toHaveTextContent(thread.title);
     await expect(canvas.getByRole("button", { name: "Undo" })).toBeEnabled();
@@ -628,6 +635,7 @@ export const SettleControls = meta.story({
 export const OrganizedThreads = meta.story({
   render: () => <Phone origin={origin} forget={forget} />,
   beforeEach() {
+    usePreferences.setState({ projectIcons: { [atlas]: "AT" } });
     useChats.setState({
       threads: {
         maps: thread,
@@ -660,10 +668,31 @@ export const OrganizedThreads = meta.story({
     await expect(canvas.getByLabelText("Pinned")).toBeVisible();
     await userEvent.click(canvas.getByRole("button", { name: "Snoozed" }));
     await expect(rows.querySelector(".phone-threads time[title^=Wakes]")).toBeVisible();
+    await expect(rows.querySelector(".thread-project")).toHaveTextContent("AT");
+    await expect(rows.querySelector(".thread-info")).not.toHaveTextContent("AT");
+    const { threads, projectFolders } = useChats.getState();
+    flushSync(() => {
+      usePreferences.setState({ projectIcons: { [atlas]: "TRLS", [checkout]: "OLD" } });
+      useChats.setState({
+        projectFolders: [
+          { id: "atlas", root: atlas, name: "Atlas", kind: "external", primary: true },
+          { id: "atlas", root: checkout, name: "Atlas", kind: "worktree", primary: false },
+        ],
+        threads: { ...threads, review: { ...threads.review!, workspace: checkout } },
+      });
+    });
+    const icon = rows.querySelector(".thread-project")!;
+    await expect(icon).toHaveTextContent("TRLS");
+    await expect(icon.scrollWidth).toBeLessThanOrEqual(icon.clientWidth);
+    flushSync(() => {
+      usePreferences.setState({ projectIcons: { [atlas]: "AT" } });
+      useChats.setState({ threads, projectFolders });
+    });
     await expect(
       canvas.getByRole("heading", { name: "Snoozed" }).nextElementSibling,
     ).toHaveTextContent("Review landmarks");
     await userEvent.click(canvas.getByRole("button", { name: "Settled" }));
+    await expect(rows.querySelector(".thread-project svg")).toBeVisible();
     await expect(
       canvas.getByRole("heading", { name: "Settled" }).nextElementSibling,
     ).toHaveTextContent("Check paths");

@@ -274,6 +274,10 @@ test("a project snooze keeps individual wake choices and exposes only the approv
     await expect(desktop.locator(".center .crumb strong")).toHaveText("New thread");
     await send(desktop, "Check signs");
     await expect(snoozed.getByText("Check signs")).toBeVisible();
+    await expect(snoozed.locator(".project [aria-expanded]:not(.project-more)")).toHaveCount(0);
+    await expect(snoozed.locator(".thread-name .thread-project")).toHaveCount(2);
+    await expect(snoozed.locator("section .thread-name")).toHaveCount(0);
+    await expect(phone.locator(".phone-threads .thread-project")).toHaveCount(2);
     await expect(projects.getByText("Check signs")).toHaveCount(0);
     const prompt = desktop.getByRole("textbox", { name: "Message", exact: true });
     await prompt.fill("approval");

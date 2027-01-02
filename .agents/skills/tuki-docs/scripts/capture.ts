@@ -874,6 +874,13 @@ const fixtures: Record<string, Fixture> = {
     hasTouch: true,
     margin: 0,
   },
+  "settled-threads": {
+    story: "workspace-navigation--snoozed-and-settled",
+    crop: ".archive-section",
+    width: 820,
+    height: 800,
+    margin: 0,
+  },
   "thread-actions": {
     story: "workspace-client--thread-menu",
     crop: ".sidebar, .popup",

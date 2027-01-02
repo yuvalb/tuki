@@ -2,7 +2,13 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 // Keep the closing content only until its transition ends. Reduced motion
 // and an interrupted close both settle without a duration timer.
-export function DisclosureBody({ open, children }: { open: boolean; children: ReactNode }) {
+export function DisclosureBody({
+  open,
+  children,
+}: {
+  open: boolean;
+  children: ReactNode | (() => ReactNode);
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [mounted, setMounted] = useState(open);
   useLayoutEffect(() => {
@@ -25,7 +31,7 @@ export function DisclosureBody({ open, children }: { open: boolean; children: Re
   }, [open]);
   return (
     <div ref={ref} className="disclosure-body" inert={!open}>
-      <div>{(open || mounted) && children}</div>
+      <div>{(open || mounted) && (typeof children === "function" ? children() : children)}</div>
     </div>
   );
 }

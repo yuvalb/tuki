@@ -173,6 +173,7 @@ test("desktop bookmarks retain a private page, cached icon and session without s
   expect(await visits()).toBe(1);
   await button("Remove News").click();
   await button("Remove bookmark").click();
+  await expect(button("Open Morning")).toBeVisible();
   await expect(button("Open News")).toHaveCount(0);
   await button("Close bookmarks").click();
   await expect(d.prompt()).toHaveValue("Keep my draft");
@@ -264,17 +265,33 @@ test("bookmark tabs appear only for user-opened links and share the site's sessi
           : [],
       );
     });
-  const click = (button: "middle" | "left") =>
-    d.app.evaluate(({ BrowserWindow, WebContentsView }, button) => {
+  const click = async (button: "middle" | "left") => {
+    const point = await d.app.evaluate(({ BrowserWindow, WebContentsView }, button) => {
       const view = BrowserWindow.getAllWindows()[0]!.contentView.children.find((v) =>
         v.getVisible(),
       );
       if (!(view instanceof WebContentsView)) throw new Error("No page");
       const x = Math.floor(view.getBounds().width * (button === "middle" ? 0.25 : 0.75));
-      view.webContents.focus();
-      for (const type of ["mouseDown", "mouseUp"] as const)
-        view.webContents.sendInputEvent({ type, x, y: 80, button, clickCount: 1 });
+      return { id: view.webContents.id, x, y: 80, button };
     }, button);
+    await expect
+      .poll(() =>
+        d.app.evaluate(
+          ({ webContents }, { id, x, y }) =>
+            webContents
+              .fromId(id)!
+              .executeJavaScript(`document.elementFromPoint(${x}, ${y})?.pathname`),
+          point,
+        ),
+      )
+      .toBe(button === "middle" ? "/spring" : "/summer");
+    await d.app.evaluate(({ webContents }, { id, x, y, button }) => {
+      const page = webContents.fromId(id)!;
+      page.focus();
+      for (const type of ["mouseDown", "mouseUp"] as const)
+        page.sendInputEvent({ type, x, y, button, clickCount: 1 });
+    }, point);
+  };
   const tabs = d.page.getByRole("tablist", { name: "Bookmark tabs" });
   const tab = (name: string) => tabs.getByRole("tab", { name });
   const parent = { title: "Garden", visible: true, muted: false, attached: false, y: 40 };

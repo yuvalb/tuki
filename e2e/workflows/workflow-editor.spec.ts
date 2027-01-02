@@ -292,9 +292,9 @@ test("settling the last review keeps its workflow approval in Projects", async (
   await run.getByRole("button", { name: "Review approval" }).click();
   await expect(page.locator(".workflow-gate")).toBeFocused();
   await button("Settled").click();
-  await settled.getByRole("button", group).click();
-  await settled.locator(".thread-line .thread-name").focus();
-  await settled.getByRole("button", { name: /^Actions for review · 1 ·/ }).click();
+  await expect(settled.getByRole("button", group)).toHaveCount(0);
+  await expect(settled.locator(".thread-project")).toHaveCount(1);
+  await settled.locator(".thread-line .thread-name").press("Shift+F10");
   await page.getByRole("menuitem", { name: "Reopen" }).click();
   await expect(button("Settled")).toHaveCount(0);
   await expect(run.locator(".thread-line")).toHaveCount(1);
