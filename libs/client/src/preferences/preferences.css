@@ -369,40 +369,66 @@
   height: 100%;
   margin: 0;
 }
-.project-display .prefs-field {
-  flex-wrap: wrap;
+
+.project-display form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 38px;
 }
-.project-display :is(select, #project-name) {
-  width: min(100%, 320px);
-  max-width: 100%;
-}
-.project-display #project-name {
-  border: 1px solid var(--line);
+.project-display form:hover,
+.project-display[data-current] form {
+  background: var(--hover);
   border-radius: 8px;
+}
+.project-display .icon-trigger {
+  border: 0;
+  background: none;
+  flex: none;
+}
+.project-display .icon-trigger:hover,
+.project-display .icon-trigger[data-state="open"] {
+  background: var(--raised);
+}
+.project-display :is(input, .project-rename) {
+  min-width: 0;
+  flex: 1;
+  text-align: start;
+  padding: 5px 6px;
+  border-radius: 6px;
+}
+.project-display input {
   background: var(--surface);
-  padding: 5px 8px;
+  border: 1px solid var(--line);
 }
-.project-display .project-icons {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(44px, 1fr));
-  width: min(320px, 100%);
+.project-display .project-rename {
+  background: none;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--fg);
+  font-weight: 500;
 }
-.project-display .project-icons label {
-  justify-content: center;
-  min-height: 44px;
-  padding: 0;
-  font-size: 19px;
+.project-rename:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
-.project-icons label:has(:checked) {
-  box-shadow: inset 0 0 0 1px var(--accent);
+.project-display .icon {
+  flex: none;
 }
-.project-display .row {
-  justify-content: flex-end;
-  margin-top: 4px;
+.project-details {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px;
+  flex-wrap: wrap;
+  color: var(--muted);
+  font-size: 12px;
 }
-.project-display button {
-  min-height: 30px;
-  padding-inline: 10px;
+.project-details bdi {
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 .project-display [role="alert"] {
   color: var(--accent);
@@ -620,15 +646,6 @@
 .settings-shell [data-setting="alerts"],
 .settings-shell [data-setting="dictation"] {
   margin-top: 18px;
-}
-@media (pointer: fine) {
-  .project-display .project-icons {
-    grid-template-columns: repeat(6, 1fr);
-  }
-  .project-display .project-icons label {
-    min-height: 30px;
-    font-size: 16px;
-  }
 }
 @container settings (width < 720px) {
   .settings-shell nav,

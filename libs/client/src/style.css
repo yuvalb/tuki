@@ -780,8 +780,50 @@ kbd {
 .projects-head > span {
   margin-right: auto;
 }
-.project-location,
-#git-help {
+.project-entry {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 16px;
+}
+.project-entry .icon-trigger {
+  width: 40px;
+  height: 38px;
+  flex: none;
+  background: var(--bg);
+}
+.project-entry input {
+  min-width: 0;
+}
+.project-dialog .row {
+  flex-wrap: wrap;
+}
+.project-dialog .project-options {
+  margin-inline-end: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  padding: 0;
+  min-height: 30px;
+}
+.project-options svg {
+  width: 14px;
+}
+.project-options[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.phone-project svg.app-icon,
+.phone-threads svg.app-icon,
+.legacy-project-icon {
+  vertical-align: middle;
+}
+.phone-project svg.app-icon,
+.phone-threads svg.app-icon {
+  width: 14px;
+  height: 14px;
+}
+.project-location {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;

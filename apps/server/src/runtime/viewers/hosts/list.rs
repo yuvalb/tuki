@@ -105,18 +105,32 @@ impl Hub {
             .visible_projects(|_| false)
             .1
             .into_iter()
-            .map(|folder| HostProject {
-                snoozed: folder
-                    .id
-                    .as_ref()
-                    .is_some_and(|id| data.preferences["projectSnoozes"][id]["type"] == "snoozed")
-                    .then_some(true),
-                id: folder.id.clone(),
-                name: folder.name.clone(),
-                root: folder.root.clone(),
-                primary: folder.primary,
-                title: label("projectTitles", &folder.root),
-                icon: label("projectIcons", &folder.root),
+            .map(|folder| {
+                let a = &data.preferences["projectAppearances"][&folder.root];
+                HostProject {
+                    snoozed: folder
+                        .id
+                        .as_ref()
+                        .is_some_and(|id| {
+                            data.preferences["projectSnoozes"][id]["type"] == "snoozed"
+                        })
+                        .then_some(true),
+                    id: folder.id.clone(),
+                    name: folder.name.clone(),
+                    root: folder.root.clone(),
+                    primary: folder.primary,
+                    title: label("projectTitles", &folder.root),
+                    icon: label("projectIcons", &folder.root),
+                    symbol: a
+                        .get("icon")
+                        .unwrap_or(&a["suggestedIcon"])
+                        .as_str()
+                        .map(str::to_owned),
+                    color: serde_json::from_value(
+                        a.get("color").unwrap_or(&a["suggestedColor"]).clone(),
+                    )
+                    .ok(),
+                }
             })
             .collect();
         let threads = data

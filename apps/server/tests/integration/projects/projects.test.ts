@@ -670,6 +670,124 @@ test("managed names never choose paths, Git is opt-in and linking does not move 
   assert.deepEqual(folder(await snapshot(linked.selected)), folder(linked));
 });
 
+test("project appearance uses local context once and keeps independent choices across viewers and restart", async (t) => {
+  const auto = async (name: string) => {
+    const { id } = await createThread(t, {
+      type: "createProject",
+      name,
+      git: false,
+    });
+    const first = await snapshot(id);
+    const { root } = folder(first);
+    return first.preferences.projectAppearances?.[root];
+  };
+  assert.deepEqual(await auto("Garden planner"), {
+    suggestedIcon: "sprout",
+    suggestedColor: "green",
+  });
+  assert.deepEqual(await auto("Garden notes"), {
+    suggestedIcon: "leaf",
+    suggestedColor: "teal",
+  });
+  assert.equal((await auto("Travel books"))?.suggestedIcon, "folder");
+  const { id } = await createThread(t, {
+    type: "createProject",
+    name: "Studio",
+    git: false,
+    appearance: { color: "orange" },
+  });
+  const first = await snapshot(id);
+  const project = folder(first);
+  const root = project.root;
+  assert.ok(project.id);
+  const display = { type: "setProjectDisplay", projectId: project.id } as const;
+  const web = await connect(id, true);
+  const read = (viewer: typeof web) =>
+    viewer.views.findLast((view) => view.preferences)?.preferences?.projectAppearances?.[root];
+  assert.equal(read(web)?.suggestedIcon, "folder");
+  assert.equal(read(web)?.color, "orange");
+  await assert.rejects(
+    web.requestRaw({ ...display, appearance: { color: "sparkle" } }),
+    /Invalid workspace command/,
+  );
+  await assert.rejects(
+    web.request({ ...display, appearance: { icon: "not a name" } }),
+    /Choose an icon/,
+  );
+  await assert.rejects(web.request({ ...display, appearance: {} }), /Specify/);
+  await thread(primary, id).act({
+    type: "setDraft",
+    draft: "Weather forecast",
+    draftRevision: 0,
+  });
+  assert.equal(
+    (await snapshot(id)).preferences.projectAppearances?.[root]?.suggestedIcon,
+    "folder",
+  );
+  const open = {
+    type: "newThread",
+    provider: null,
+    parentId: null,
+    root,
+    draft: "",
+  } as const;
+  const second = await createThread(t, open);
+  await Promise.all([
+    thread(primary, second.id).act({
+      type: "submit",
+      text: "Edit my podcast audio",
+    }),
+    web.request({ ...display, appearance: { icon: "sun" } }),
+  ]);
+  const manual = {
+    suggestedIcon: "headphones",
+    suggestedColor: "pink",
+    color: "orange",
+    icon: "sun",
+  };
+  await t.waitFor(() => {
+    for (const v of [web, primary]) assert.deepEqual(read(v), manual);
+  });
+  await web.request({ ...display, appearance: { icon: null } });
+  await t.waitFor(() =>
+    assert.deepEqual(read(primary), {
+      suggestedIcon: "headphones",
+      suggestedColor: "pink",
+      color: "orange",
+    }),
+  );
+  await request({
+    ...display,
+    appearance: { icon: "cloud-rain", color: null },
+  });
+  const later = await createThread(t, open);
+  await thread(primary, later.id).act({
+    type: "submit",
+    text: "Build a database",
+  });
+  await t.waitFor(
+    () =>
+      assert.ok(
+        primary.views.some(
+          (v) =>
+            v.selected === later.id &&
+            v.entries?.changed.some(
+              ([, e]) => e.type === "agent" && e.text === "Received: Build a database",
+            ),
+        ),
+      ),
+    { timeout: 15000 },
+  );
+  const expected = {
+    suggestedIcon: "headphones",
+    suggestedColor: "pink",
+    icon: "cloud-rain",
+  };
+  await t.waitFor(() => assert.deepEqual(read(web), expected));
+  await restartAfter(0);
+  assert.deepEqual(read(primary), expected);
+  assert.ok(!JSON.stringify(primary.views[0].preferences).includes("Edit my podcast audio"));
+});
 test("project display edits preserve omitted fields and other projects across viewers and restart", async (t) => {
   async function create(name: string) {
     const { id } = await createThread(t, { type: "createProject", name, git: false });

@@ -18,7 +18,10 @@ fn check(content: &PhraseContent) -> Result<()> {
         return Err("Enter a phrase of up to 4,000 characters.".into());
     }
     // Viewers draw names they do not know with a stand-in icon.
-    let icon = &content.icon;
+    check_icon(&content.icon)
+}
+
+pub(super) fn check_icon(icon: &str) -> Result<()> {
     if icon.is_empty()
         || icon.len() > MAX_ICON
         || !icon

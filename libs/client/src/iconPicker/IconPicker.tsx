@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import type { IconColor } from "@tuki/protocol";
 import { AppIcon, loadIcons, suggestedIcons } from "./AppIcon";
@@ -48,13 +49,22 @@ function remember(name: string) {
 }
 
 type Props = {
+  disabled?: boolean;
+  project?: {
+    label: string;
+    preview: ReactNode;
+    autoIcon: boolean;
+    autoColor: boolean;
+    resetIcon: () => void;
+    resetColor: () => void;
+  };
   icon: string;
   color: IconColor;
   onIcon: (icon: string) => void;
   onColor: (color: IconColor) => void;
 };
 
-function Picker({ icon, color, onIcon, onColor }: Props) {
+function Picker({ icon, color, onIcon, onColor, project }: Props) {
   const id = useId();
   const [query, setQuery] = useState("");
   const [catalog, setCatalog] = useState<Catalog>();
@@ -71,6 +81,8 @@ function Picker({ icon, color, onIcon, onColor }: Props) {
     );
   }, []);
   useEffect(load, [load]);
+  // Keep cell positions stable while a project picker stays open across selections.
+  const [initialProjectIcon] = useState(project ? icon : undefined);
   const searching = !!query.trim();
   const { rows, icons } = useMemo(() => {
     // Suggested icons are not search results. Enter must wait for a match.
@@ -79,7 +91,24 @@ function Picker({ icon, color, onIcon, onColor }: Props) {
     return iconRows(
       [
         ["Recent", recent],
-        ["Suggested", suggestedIcons],
+        [
+          "Suggested",
+          initialProjectIcon
+            ? [
+                ...new Set([
+                  initialProjectIcon,
+                  "folder",
+                  "sprout",
+                  "plane",
+                  "wallet",
+                  "headphones",
+                  "palette",
+                  "cloud-rain",
+                  ...suggestedIcons,
+                ]),
+              ]
+            : suggestedIcons,
+        ],
         ...(catalog?.categories ?? []).map(([title, names]): [string, string[]] => [
           title!,
           names!.split(" "),
@@ -87,7 +116,7 @@ function Picker({ icon, color, onIcon, onColor }: Props) {
       ],
       COLUMNS,
     );
-  }, [catalog, query, recent, searching]);
+  }, [catalog, query, recent, searching, initialProjectIcon]);
   const scroll = useRef<HTMLDivElement>(null);
   const list = useVirtualizer({
     count: rows.length,
@@ -152,6 +181,19 @@ function Picker({ icon, color, onIcon, onColor }: Props) {
           onKeyDown={key}
         />
       </label>
+      {project && (
+        <div className="project-auto">
+          <span>Color · {colors[color]}</span>
+          <button
+            type="button"
+            disabled={project.autoColor}
+            onClick={project.resetColor}
+            aria-label={project.autoColor ? "Automatic color" : "Use automatic color"}
+          >
+            {project.autoColor ? "✓ Automatic" : "Use automatic"}
+          </button>
+        </div>
+      )}
       <div className="icon-colors" role="radiogroup" aria-label="Icon color">
         {Object.entries(colors).map(([value, name]) => (
           <label key={value} title={name} data-color={value}>
@@ -160,12 +202,26 @@ function Picker({ icon, color, onIcon, onColor }: Props) {
               name={id + "color"}
               aria-label={name}
               checked={color === value}
+              onClick={project?.autoColor && color === value ? () => onColor(color) : undefined}
               onChange={() => onColor(value as IconColor)}
             />
             <span aria-hidden />
           </label>
         ))}
       </div>
+      {project && (
+        <div className="project-auto">
+          <span>Icon</span>
+          <button
+            type="button"
+            disabled={project.autoIcon}
+            onClick={project.resetIcon}
+            aria-label={project.autoIcon ? "Automatic icon" : "Use automatic icon"}
+          >
+            {project.autoIcon ? "✓ Automatic" : "Use automatic"}
+          </button>
+        </div>
+      )}
       <div className="icon-scroll" ref={scroll} tabIndex={0}>
         <div
           id={id}
@@ -241,14 +297,19 @@ export function IconPicker(props: Props) {
       <Popover.Trigger
         type="button"
         className="icon-trigger"
-        aria-label={"Icon: " + iconLabel(props.icon)}
+        disabled={props.disabled}
+        aria-label={
+          props.project
+            ? "Icon and color for " + props.project.label
+            : "Icon: " + iconLabel(props.icon)
+        }
         data-tooltip="Choose an icon and color"
       >
-        <AppIcon name={props.icon} color={props.color} />
+        {props.project?.preview ?? <AppIcon name={props.icon} color={props.color} />}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
-          className="popup icon-picker"
+          className={"popup icon-picker" + (props.project ? " project-picker" : "")}
           aria-label="Choose an icon"
           align="start"
           sideOffset={6}
@@ -258,9 +319,14 @@ export function IconPicker(props: Props) {
             {...props}
             onIcon={(icon) => {
               props.onIcon(icon);
-              setOpen(false);
+              if (!props.project) setOpen(false);
             }}
           />
+          {props.project && (
+            <Popover.Close type="button" className="soft-btn">
+              Done
+            </Popover.Close>
+          )}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

@@ -60,9 +60,16 @@ async function createAutomations() {
 
 test("Lab upgrades preserve only enabled automation and approvals, then respect explicit choices", async (t) => {
   checkLab();
+  const { root } = await request({ type: "projects" });
   await request({
     type: "importPreferences",
-    value: { fontSize: 17, agentMessages: "automatic", ...allEnabled },
+    value: {
+      fontSize: 17,
+      agentMessages: "automatic",
+      projectTitles: { [root]: "Garden planner" },
+      projectIcons: { [root]: "GP" },
+      ...allEnabled,
+    },
   });
   await restartAfter(0, {}, () => {
     using db = new DatabaseSync(join(profileDir(), "tuki.sqlite3"));
@@ -87,6 +94,8 @@ test("Lab upgrades preserve only enabled automation and approvals, then respect 
   );
   assert.ok((await request({ type: "projects" })).root);
   assert.equal(primary.views[0].preferences.fontSize, 17);
+  assert.equal(primary.views[0].preferences.projectIcons[root], "GP");
+  assert.equal(primary.views[0].preferences.projectAppearances[root]?.suggestedIcon, "sprout");
   assert.equal(primary.views[0].preferences.agentMessages, "onRequest");
   const { task, target } = await createAutomations();
   await upgradeFromBeforeLab();

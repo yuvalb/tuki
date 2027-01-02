@@ -420,17 +420,33 @@ impl Hub {
                 self.notify();
                 Reply::NewScratch(v.selected.clone())
             }
-            Cmd::CreateProject { name, git } => {
+            Cmd::CreateProject {
+                name,
+                git,
+                appearance,
+            } => {
+                let appearance = appearance.unwrap_or_default();
+                projects::appearance::validate(&appearance)?;
                 let folder = projects::managed_folder(&name, git).await?;
                 let mut d = self.data.lock().await;
-                v.selected = d.open_folder(store, folder, None).await?;
+                v.selected = d.open_folder(store, folder, None, appearance).await?;
                 self.prepare_selection(&mut d, v, true)?;
                 drop(d);
                 self.publish_change()
             }
-            Cmd::PromoteScratch { thread_id, name } => {
-                self.promote_scratch(&v.selected, &v.connection, &thread_id, &name)
-                    .await?;
+            Cmd::PromoteScratch {
+                thread_id,
+                name,
+                appearance,
+            } => {
+                self.promote_scratch(
+                    &v.selected,
+                    &v.connection,
+                    &thread_id,
+                    &name,
+                    appearance.unwrap_or_default(),
+                )
+                .await?;
                 self.publish_change()
             }
             Cmd::LinkFolder {
@@ -1064,6 +1080,7 @@ impl Hub {
                 self.publish_change()
             }
             Cmd::SetProjectDisplay {
+                appearance,
                 project_id,
                 title,
                 icon,
@@ -1071,7 +1088,7 @@ impl Hub {
                 self.data
                     .lock()
                     .await
-                    .change_project_display(store, &project_id, title, icon)
+                    .change_project_display(store, &project_id, title, icon, appearance)
                     .await?;
                 self.publish_change()
             }

@@ -75,9 +75,9 @@ pub struct ProjectContext {
 }
 
 /// An omitted override preserves the saved value. Explicit null clears it.
-pub fn project_override<'de, D: serde::Deserializer<'de>>(
+pub fn project_override<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     d: D,
-) -> Result<Option<Option<String>>, D::Error> {
+) -> Result<Option<Option<T>>, D::Error> {
     Option::deserialize(d).map(Some)
 }
 
@@ -253,3 +253,159 @@ pub struct LocalCheck {
     pub exit: VerificationExit,
     pub started_at: u64,
 }
+
+/// Missing fields keep their value. Null restores automatic selection for just that field.
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ProjectAppearanceEdit {
+    #[serde(
+        default,
+        deserialize_with = "project_override",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[ts(optional)]
+    pub icon: Option<Option<String>>,
+    #[serde(
+        default,
+        deserialize_with = "project_override",
+        skip_serializing_if = "Option::is_none"
+    )]
+    #[ts(optional)]
+    pub color: Option<Option<IconColor>>,
+}
+
+/// A small dictionary shared by the name preview and the host. In a tie the host
+/// can use the first message to disambiguate a project later.
+pub const PROJECT_ICON_MODIFIERS: &[&str] = &["trip", "trips", "web", "mobile"];
+pub const PROJECT_ICONS: &[(&str, IconColor, &str)] = &[
+    (
+        "sprout",
+        IconColor::Green,
+        "garden gardening plant plants seeds orchard farm גינה צמחים",
+    ),
+    (
+        "leaf",
+        IconColor::Teal,
+        "nature ecology sustainability forest",
+    ),
+    (
+        "cloud-rain",
+        IconColor::Blue,
+        "weather forecast rain climate rainfall מזג תחזית",
+    ),
+    (
+        "plane",
+        IconColor::Blue,
+        "flight flights travel trip trips itinerary vacation טיול טיסות",
+    ),
+    ("map", IconColor::Teal, "map maps navigation routes gps מפה"),
+    (
+        "mountain",
+        IconColor::Orange,
+        "hike trails trail hiking alpine mountain",
+    ),
+    (
+        "wallet",
+        IconColor::Teal,
+        "budget expenses spending money finance finances תקציב",
+    ),
+    (
+        "credit-card",
+        IconColor::Purple,
+        "payments checkout billing invoices invoice",
+    ),
+    (
+        "book-open",
+        IconColor::Purple,
+        "book books reading library documentation docs ספרים",
+    ),
+    (
+        "headphones",
+        IconColor::Pink,
+        "podcast podcasts audio music sound recording מוזיקה",
+    ),
+    (
+        "camera",
+        IconColor::Orange,
+        "photo photos camera photography gallery video תמונות",
+    ),
+    (
+        "house",
+        IconColor::Orange,
+        "house smarthome homeassistant apartment renovation בית",
+    ),
+    (
+        "palette",
+        IconColor::Pink,
+        "design branding colors palette artwork illustration עיצוב",
+    ),
+    (
+        "gamepad-2",
+        IconColor::Purple,
+        "game gaming games arcade משחק",
+    ),
+    (
+        "database",
+        IconColor::Blue,
+        "database databases sql sqlite postgres storage",
+    ),
+    (
+        "server",
+        IconColor::Teal,
+        "api backend server servers infra infrastructure",
+    ),
+    (
+        "globe",
+        IconColor::Blue,
+        "website websites frontend browser web אתר",
+    ),
+    ("smartphone", IconColor::Purple, "mobile android ios phone"),
+    (
+        "terminal",
+        IconColor::Green,
+        "cli terminal shell scripts automation",
+    ),
+    (
+        "chart-column",
+        IconColor::Orange,
+        "analytics reports metrics dashboard statistics",
+    ),
+    (
+        "flask-conical",
+        IconColor::Purple,
+        "science chemistry experiment experiments research lab מחקר",
+    ),
+    (
+        "wrench",
+        IconColor::Orange,
+        "tools workshop repairs maintenance",
+    ),
+    (
+        "utensils",
+        IconColor::Red,
+        "food recipes recipe cooking kitchen restaurant מתכונים",
+    ),
+    ("heart", IconColor::Red, "fitness health workout training"),
+    (
+        "calendar",
+        IconColor::Blue,
+        "calendar schedule events appointments",
+    ),
+    (
+        "shopping-cart",
+        IconColor::Green,
+        "shop store commerce ecommerce shopping",
+    ),
+    (
+        "lock",
+        IconColor::Yellow,
+        "security privacy auth authentication",
+    ),
+    ("mail", IconColor::Blue, "email mail newsletter inbox"),
+    (
+        "message-square",
+        IconColor::Teal,
+        "chat messaging conversation messages",
+    ),
+    ("bird", IconColor::Pink, "bird parrot birds תוכי"),
+];

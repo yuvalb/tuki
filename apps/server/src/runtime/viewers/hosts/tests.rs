@@ -169,6 +169,8 @@ fn applying_changes_always_reproduces_the_other_list() {
         primary: true,
         title: None,
         icon: None,
+        symbol: None,
+        color: None,
     };
     // Every combination of three threads, two titles, two names and two projects.
     let lists: Vec<_> = (0..108)

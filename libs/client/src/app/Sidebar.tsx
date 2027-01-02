@@ -34,8 +34,8 @@ import {
   ChevronDown,
   Ellipsis,
   Folder,
-  FolderX,
   FolderOpen,
+  FolderX,
   FolderPlus,
   GitFork,
   GitBranch,
@@ -64,7 +64,8 @@ import {
 import * as Menu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
 import { type Thread } from "../chat/history";
-import { usePreferences, useProjectLabel } from "../preferences/store";
+import { useProjectSymbol } from "../projects/ProjectIconPicker";
+import { useProjectLabel } from "../preferences/store";
 import { useEnabledFeatures, type WorkspaceView } from "../preferences/lab";
 import { useChats, useChatActions } from "../chat/store";
 import logo from "../marks/tuki.svg";
@@ -735,7 +736,7 @@ export const Sidebar = memo(function Sidebar({
   const projects = useChats((s) => s.projects);
   const features = useEnabledFeatures();
   const projectLabel = useProjectLabel("distinct");
-  const icons = usePreferences((s) => s.projectIcons);
+  const symbol = useProjectSymbol();
   const threads = useChats(useMemo(sidebarThreads, []));
   const folders = useChats((s) => s.projectFolders);
   const unavailable = useChats((s) => s.unavailableFolders);
@@ -950,15 +951,7 @@ export const Sidebar = memo(function Sidebar({
                 >
                   <span className="project-label">
                     <ChevronDown className={closed ? "fold" : ""} />
-                    {!root ? (
-                      <Inbox />
-                    ) : icons[root] ? (
-                      <b aria-hidden="true">{icons[root]}</b>
-                    ) : closed ? (
-                      <Folder />
-                    ) : (
-                      <FolderOpen />
-                    )}
+                    {!root ? <Inbox /> : symbol(root)}
                     <span dir="auto">{title}</span>
                     {!grouped && sleep?.type === "woke" && (
                       <small className="wake-label">Woke</small>

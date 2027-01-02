@@ -115,6 +115,17 @@ const shared = settings.extend({
     .catch({}),
   removedProjects: z.array(z.string()).catch([]),
   projectTitles: z.record(z.string(), z.string().min(1).max(200)).catch({}),
+  projectAppearances: z
+    .record(
+      z.string(),
+      z.object({
+        suggestedIcon: z.string(),
+        suggestedColor: iconColor,
+        icon: z.string().optional(),
+        color: iconColor.optional(),
+      }),
+    )
+    .catch({}),
   projectIcons: z.record(z.string(), z.string().min(1).max(8)).catch({}),
   pinnedPhrases: z.array(pinnedPhrase).catch([]),
 });

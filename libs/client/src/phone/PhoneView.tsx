@@ -1,6 +1,7 @@
 import { ThreadViews, type ThreadView } from "../app/ThreadViews";
 import { ThreadDialog, ThreadUndo } from "../app/ThreadDialog";
 import { SwipeSettle } from "./SwipeSettle";
+import { useProjectSymbol } from "../projects/ProjectIconPicker";
 import { projectActivity } from "../model/activity";
 import { DeviceNotifications } from "../preferences/DeviceNotifications";
 import { StreamingMode } from "../preferences/StreamingMode";
@@ -43,12 +44,7 @@ import { activity, activityTitle } from "../model/activity";
 import { useChats, useChatActions } from "../chat/store";
 import { basename, exportMarkdown } from "../chat/history";
 import { useAppearance } from "../preferences/appearance";
-import {
-  usePreferences,
-  useProjectIcon,
-  useProjectChoices,
-  useProjectLabel,
-} from "../preferences/store";
+import { usePreferences, useProjectChoices, useProjectLabel } from "../preferences/store";
 import { useButtonTooltips } from "../app/useButtonTooltips";
 import { useThreadVisits } from "../app/useThreadVisits";
 import { browserName } from "./browserName";
@@ -438,8 +434,7 @@ function PhoneWorkspace({
   const disconnected = useChats((s) => s.disconnected);
   const folder = projectFolders?.find((f) => f.root === thread?.workspace);
   const label = useProjectLabel("compact");
-  const icon = useProjectIcon();
-  const project = (root: string) => [icon(root), label(root)].filter(Boolean).join(" ");
+  const symbol = useProjectSymbol();
   useEffect(() => {
     setScreen((current) => (current === "home" || current === "forget" ? current : "chat"));
     find(false);
@@ -507,7 +502,7 @@ function PhoneWorkspace({
           {inChat && (
             <div className="phone-project">
               <small dir="auto">
-                {project(thread.workspace)}
+                {symbol(thread.workspace)} {label(thread.workspace)}
                 {parentTitle && <> · {parentTitle}</>}
               </small>
               <ThreadAccount provider={thread.provider} />
@@ -732,8 +727,13 @@ const ThreadList = memo(function ThreadList({
   );
   const current = threads[selected];
   const label = useProjectLabel("compact");
-  const icon = useProjectIcon();
-  const project = (root: string) => [icon(root), label(root)].filter(Boolean).join(" ");
+  const symbol = useProjectSymbol();
+  const project = (root: string) => (
+    <>
+      {symbol(root)} {label(root)}
+    </>
+  );
+  const matchesProject = (root: string) => label(root).toLowerCase().includes(search.toLowerCase());
   const labels = sideChatLabels(Object.entries(threads));
   const title = (t: Thread) => labels.get(t.id) ?? phoneTitle(t);
   const groups = sideChatsByParent(threads);
@@ -775,11 +775,7 @@ const ThreadList = memo(function ThreadList({
   const sleeping = new Set(
     projectFolders
       ?.filter(
-        (f) =>
-          f.primary &&
-          f.id &&
-          snoozes?.[f.id]?.type === "snoozed" &&
-          project(f.root).toLowerCase().includes(search.toLowerCase()),
+        (f) => f.primary && f.id && snoozes?.[f.id]?.type === "snoozed" && matchesProject(f.root),
       )
       .map((f) => f.id),
   );
@@ -950,7 +946,7 @@ const ThreadList = memo(function ThreadList({
                   <option value="">Choose a project</option>
                   {projects.map((p) => (
                     <option dir="auto" key={p} value={p}>
-                      {project(p)}
+                      {label(p)}
                     </option>
                   ))}
                 </select>
@@ -962,7 +958,7 @@ const ThreadList = memo(function ThreadList({
               return state &&
                 (search ||
                   (state.type === "snoozed" ? selectedView === "snoozed" : !selectedView)) &&
-                project(f.root).toLowerCase().includes(search.toLowerCase()) ? (
+                matchesProject(f.root) ? (
                 <div key={f.root} className="project-wake">
                   <span>
                     {project(f.root)} · {state.type === "woke" ? "Woke" : "Project snoozed"}

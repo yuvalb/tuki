@@ -137,7 +137,7 @@ impl Hub {
             d.publish_folder(folder, Some(t));
         } else {
             v.selected = d
-                .register_conversation(&self.store, folder, provider, draft)
+                .register_conversation(&self.store, folder, provider, draft, Default::default())
                 .await?;
         }
         self.prepare_selection(&mut d, v, true)

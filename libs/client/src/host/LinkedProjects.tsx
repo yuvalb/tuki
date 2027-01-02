@@ -8,7 +8,8 @@ import { useStore } from "zustand";
 import { useHost, type Host } from "./host";
 import { useSwitcher } from "./HostSwitcher";
 import { ChevronDown, Folder, Monitor } from "lucide-react";
-import type { HostStatus, HostThread } from "@tuki/protocol";
+import { projectSymbol } from "../projects/ProjectIconPicker";
+import type { HostStatus, HostThread, HostProject } from "@tuki/protocol";
 import { useChats } from "../chat/store";
 import { projectLabels } from "../model/projects";
 import type { LinkedHost } from "../model/linkedHosts";
@@ -26,10 +27,13 @@ export const hostStatus = {
 function projectGroups(host: LinkedHost, search: string, showSnoozed: boolean) {
   const label = projectLabels(host.projects, {});
   const folders = new Map(host.projects.map((p) => [p.root, p.id ?? ""]));
-  const groups = new Map<string, { title: string; rows: [string, HostThread, string][] }>();
+  const groups = new Map<
+    string,
+    { project?: HostProject; title: string; rows: [string, HostThread, string][] }
+  >();
   for (const project of host.projects)
-    if (project.primary && project.id && (!project.snoozed || showSnoozed))
-      groups.set(project.id, { title: label(project.root), rows: [] });
+    if (project.primary && project.id)
+      groups.set(project.id, { project, title: label(project.root), rows: [] });
   const sleeping = new Set(host.projects.filter((p) => p.snoozed && p.id).map((p) => p.id));
   const labels = sideChatLabels(host.threads);
   const query = search.trim().toLowerCase();
@@ -64,7 +68,9 @@ function projectGroups(host: LinkedHost, search: string, showSnoozed: boolean) {
     groups.set(key, group);
   }
   return {
-    groups: Array.from(groups).filter(([, group]) => !query || group.rows.length),
+    groups: Array.from(groups).filter(
+      ([key, group]) => group.rows.length || (!query && (showSnoozed || !sleeping.has(key))),
+    ),
     children,
     sleeping,
   };
@@ -171,7 +177,7 @@ const HostProjects = memo(function HostProjects({
           {showSnoozed ? "Hide snoozed projects" : "Show snoozed projects"}
         </button>
       )}
-      {groups.map(([key, { title, rows }]) => {
+      {groups.map(([key, { project: owner, title, rows }]) => {
         const count = connected
           ? rows.reduce(
               (total, [id, t]) =>
@@ -185,7 +191,11 @@ const HostProjects = memo(function HostProjects({
           <details key={key} ref={revealMatch} open>
             <summary aria-description={count ? count + " need attention" : undefined}>
               <ChevronDown aria-hidden="true" />
-              <Folder aria-hidden="true" />
+              {owner ? (
+                projectSymbol(owner.symbol ?? "folder", owner.color ?? "default", owner.icon)
+              ) : (
+                <Folder aria-hidden="true" />
+              )}
               <bdi>{title}</bdi>
               {sleeping.has(key) && <small>Snoozed</small>}
               {count > 0 && (
@@ -226,6 +236,8 @@ function HomeProjects({ home, name, search }: { home: Host; name: string; search
   const folders = useStore(home.chats, (s) => s.projectFolders);
   const snoozes = useStore(home.chats, (s) => s.projectSnoozes);
   const titles = useStore(home.preferences, (s) => s.projectTitles);
+  const appearances = useStore(home.preferences, (s) => s.projectAppearances);
+  const icons = useStore(home.preferences, (s) => s.projectIcons);
   const host: LinkedHost = {
     name,
     origin: "",
@@ -236,6 +248,9 @@ function HomeProjects({ home, name, search }: { home: Host; name: string; search
       name,
       primary,
       title: titles[root],
+      icon: icons[root],
+      symbol: appearances[root]?.icon ?? appearances[root]?.suggestedIcon,
+      color: appearances[root]?.color ?? appearances[root]?.suggestedColor,
       snoozed: id ? snoozes?.[id]?.type === "snoozed" : false,
     })),
     threads: new Map(

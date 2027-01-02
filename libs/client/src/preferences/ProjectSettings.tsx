@@ -1,28 +1,16 @@
-import { editorDrafts, useDiscard } from "../host/editorDrafts";
-const useName = editorDrafts<string>();
-const useIcon = editorDrafts<string>();
+import { editorDrafts } from "../host/editorDrafts";
 import { useChatActions } from "../chat/store";
-import { Folder } from "lucide-react";
-import { useState } from "react";
-import type { ProjectFolder } from "@tuki/protocol";
+import { Check, Ellipsis, X } from "lucide-react";
+import { useRef, useState } from "react";
+import type { ProjectFolder, ProjectAppearanceEdit } from "@tuki/protocol";
 import { useChats } from "../chat/state";
-import { usePreferences } from "./store";
+import { usePreferences, useProjectLabel } from "./store";
 import { useHost } from "../host/host";
+import { ProjectIconPicker } from "../projects/ProjectIconPicker";
 
-const icons = [
-  ["", "Default folder"],
-  ["🚀", "Rocket"],
-  ["🌱", "Seedling"],
-  ["💡", "Light bulb"],
-  ["🎨", "Palette"],
-  ["🛠️", "Tools"],
-  ["📚", "Books"],
-  ["🌐", "Globe"],
-  ["🎮", "Game controller"],
-  ["🏠", "House"],
-  ["⭐", "Star"],
-  ["🦜", "Parrot"],
-] as const;
+type Draft = { title?: string; appearance?: ProjectAppearanceEdit };
+const useEdit = editorDrafts<Draft>();
+type Props = { initialProject?: string; defaults?: (root: string) => void };
 
 type Project = ProjectFolder & { id: string };
 
@@ -35,27 +23,25 @@ export function folderLabel(root: string) {
   return "\\\\" + rest;
 }
 
-export function ProjectSettings({ initialProject }: { initialProject?: string }) {
+export function ProjectSettings({ initialProject, defaults }: Props) {
   const { addProject } = useChatActions();
   const removed = usePreferences((s) => s.removedProjects);
   const [error, setError] = useState("");
   const folders = useChats((s) => s.projectFolders);
-  const [selected, setSelected] = useState(initialProject);
   const projects = folders?.filter((f): f is Project => f.primary && f.id !== null) ?? [];
-  const project = projects.find((p) => p.id === selected) ?? projects[0];
+  const label = useProjectLabel("distinct");
   return (
-    <section className="prefs-section" aria-label="Projects">
-      <h2>Project details</h2>
-      {project ? (
+    <section className="prefs-section" data-setting="display" aria-label="Projects">
+      {projects.map((project) => (
         <ProjectDisplay
           key={project.id}
           project={project}
-          projects={projects}
-          select={setSelected}
+          label={label(project.root)}
+          defaults={defaults}
+          selected={project.id === initialProject}
         />
-      ) : (
-        <p>Open a project to customize its name and icon.</p>
-      )}
+      ))}
+      {!projects.length && <p>Open a project to customize its name and icon.</p>}
       {removed.length > 0 && (
         <details>
           <summary>Removed projects</summary>
@@ -88,45 +74,61 @@ export function ProjectSettings({ initialProject }: { initialProject?: string })
 
 function ProjectDisplay({
   project,
-  projects,
-  select,
+  label,
+  defaults,
+  selected,
 }: {
   project: Project;
-  projects: Project[];
-  select: (id: string) => void;
+  label: string;
+  defaults?: Props["defaults"];
+  selected: boolean;
 }) {
   const host = useHost();
-  const titles = usePreferences((s) => s.projectTitles);
-  const savedTitle = titles[project.root] ?? "";
-  const savedIcon = usePreferences((s) => s.projectIcons[project.root] ?? "");
+  const saved = usePreferences((s) => s.projectTitles[project.root] ?? "");
+  const legacyIcon = usePreferences((s) => s.projectIcons[project.root]);
+  const savedIcon = usePreferences((s) => s.projectAppearances[project.root]?.icon);
+  const savedColor = usePreferences((s) => s.projectAppearances[project.root]?.color);
   const offline = useChats((s) => s.disconnected);
-  const [name, setName] = useName(project.id);
-  const [icon, setIcon] = useIcon(project.id);
+  const [draft, setDraft] = useEdit(project.id);
+  const [editing, setEditing] = useState(false);
+  const [details, setDetails] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const title = (name ?? savedTitle).trim();
-  const chosen = icon ?? savedIcon;
-  const changed = title !== savedTitle || chosen !== savedIcon;
-  const guard = useDiscard(changed, true);
-  const choices =
-    savedIcon && !icons.some(([value]) => value === savedIcon)
-      ? [...icons, [savedIcon, "Saved icon " + savedIcon] as const]
-      : icons;
+  const button = useRef<HTMLButtonElement>(null);
+  function update({ title, appearance }: Draft) {
+    if (title === saved) title = undefined;
+    if (appearance) {
+      const { icon, color } = appearance;
+      appearance = {
+        ...(icon !== undefined && (legacyIcon || icon !== (savedIcon ?? null)) && { icon }),
+        ...(color !== undefined && color !== (savedColor ?? null) && { color }),
+      };
+      if (!Object.keys(appearance).length) appearance = undefined;
+    }
+    setDraft(title === undefined && !appearance ? undefined : { title, appearance });
+  }
+  const title = (draft?.title ?? saved).trim();
+  const changed = title !== saved || !!draft?.appearance;
   function cancel() {
-    setName(undefined, name);
-    setIcon(undefined, icon);
+    setDraft(undefined, draft);
+    setEditing(false);
     setError("");
+    requestAnimationFrame(() => button.current?.focus());
   }
   async function save() {
-    if (!changed || saving || offline) return;
+    if (saving || offline) return;
+    if (!changed) {
+      cancel();
+      return;
+    }
     setSaving(true);
     setError("");
     try {
       await host.platform.remote.request({
         type: "setProjectDisplay",
         projectId: project.id,
-        ...(title !== savedTitle && { title: title || null }),
-        ...(chosen !== savedIcon && { icon: chosen || null }),
+        ...(title !== saved && { title: title || null }),
+        ...(draft?.appearance && { appearance: draft.appearance }),
       });
       cancel();
     } catch (e) {
@@ -135,85 +137,101 @@ function ProjectDisplay({
       setSaving(false);
     }
   }
+  const path = folderLabel(project.root);
   return (
-    <form
-      data-setting="display"
+    <div
       className="project-display"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
+      role="group"
+      aria-label={label}
+      data-current={selected || undefined}
     >
-      <div className="prefs-field">
-        <label htmlFor="display-project">Project</label>
-        <select
-          id="display-project"
-          value={project.id}
-          title={folderLabel(project.root)}
-          disabled={saving || changed}
-          onChange={(event) => select(event.target.value)}
-        >
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {titles[p.root] ?? p.name} — {folderLabel(p.root)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="prefs-field">
-        <label htmlFor="project-name">Display name</label>
-        <input
-          id="project-name"
-          dir="auto"
-          value={name ?? savedTitle}
-          placeholder={project.name}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <ProjectIconPicker
+          root={project.root}
+          name={label}
+          value={draft?.appearance ?? {}}
+          onChange={(appearance) => update({ ...draft, appearance })}
           disabled={saving}
-          onChange={({ target }) => setName(target.value === savedTitle ? undefined : target.value)}
-          onBlur={() => {
-            if (title === savedTitle) setName(undefined);
-          }}
         />
-      </div>
-      <div className="prefs-field">
-        <span id="project-icon-label">Project icon</span>
-        <div
-          className="prefs-choice project-icons"
-          role="radiogroup"
-          aria-labelledby="project-icon-label"
-        >
-          {choices.map(([value, label]) => (
-            <label key={value} title={label}>
-              <input
-                type="radio"
-                name="project-icon"
-                aria-label={label}
-                value={value}
-                checked={chosen === value}
-                disabled={saving}
-                onChange={() => setIcon(value === savedIcon ? undefined : value)}
-              />
-              {value ? <span aria-hidden="true">{value}</span> : <Folder />}
-            </label>
-          ))}
-        </div>
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {guard.dialog}
-      <div className="row">
-        {changed && (
-          <button
-            className="soft-btn"
-            type="button"
+        {editing || draft?.title !== undefined ? (
+          <input
+            type="text"
+            autoFocus={editing}
+            aria-label="Display name"
+            dir="auto"
+            value={draft?.title ?? saved}
+            placeholder={project.name}
             disabled={saving}
-            onClick={() => guard.confirm(cancel)}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => update({ ...draft, title: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                e.stopPropagation();
+                cancel();
+              }
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            ref={button}
+            className="project-rename"
+            title={path}
+            disabled={saving}
+            onClick={() => setEditing(true)}
           >
-            Cancel
+            <span dir="auto">{label}</span>
           </button>
         )}
-        <button className="primary-btn" disabled={saving || offline || !changed}>
-          {saving ? "Saving…" : "Save changes"}
-        </button>
-      </div>
-    </form>
+        {editing || draft ? (
+          <>
+            <button
+              type="submit"
+              className="icon"
+              aria-label={saving ? "Saving…" : "Save changes"}
+              disabled={saving || offline}
+            >
+              <Check />
+            </button>
+            <button
+              type="button"
+              className="icon"
+              aria-label="Cancel"
+              disabled={saving}
+              onClick={cancel}
+            >
+              <X />
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="icon"
+            aria-label={"More settings for " + label}
+            aria-expanded={details}
+            onClick={() => setDetails(!details)}
+          >
+            <Ellipsis />
+          </button>
+        )}
+      </form>
+      {details && (
+        <div className="project-details">
+          <bdi dir="ltr">{path}</bdi>
+          {defaults && (
+            <button className="text-action" onClick={() => defaults(project.root)}>
+              New thread defaults
+            </button>
+          )}
+        </div>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </div>
   );
 }

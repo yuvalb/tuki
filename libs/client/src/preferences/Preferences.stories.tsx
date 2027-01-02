@@ -439,7 +439,7 @@ export const ThreadProfiler = meta.story({
 });
 
 const atlas = "D:/projects/atlas";
-const launch = { projectTitles: { [atlas]: "Launch map" }, projectIcons: { [atlas]: "🚀" } };
+const launch = { projectTitles: { [atlas]: "Launch map" }, projectIcons: { [atlas]: "map" } };
 
 function projectDisplay(state: "new" | "custom" | "pending" | "rejected" | "offline" | "empty") {
   return () => {
@@ -518,107 +518,105 @@ export const ProjectDisplaySaved = meta.story({
   play: async ({ canvas, userEvent }) => {
     const region = canvas.getByRole("region", { name: "Projects" });
     const form = within(region);
-    await expect(
-      within(form.getByRole("combobox", { name: "Project" })).getAllByRole("option"),
-    ).toHaveLength(2);
-    const label = "\\\\wsl.localhost\\Example\\home\\demo\\garden";
-    await expect(form.getByRole("combobox", { name: "Project" })).toHaveAttribute("title", label);
-    await expect(form.getByRole("option", { name: /Garden plan/ })).toHaveTextContent(
-      "Garden plan — " + label,
+
+    await expect(form.getAllByRole("group")).toHaveLength(2);
+    await expect(form.getByRole("button", { name: "Garden plan" })).toHaveAttribute(
+      "title",
+      "\\\\wsl.localhost\\Example\\home\\demo\\garden",
     );
-    await expect(form.getByRole("textbox", { name: "Display name" })).toHaveValue("Garden plan");
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Project" }), "maps");
-    const name = form.getByRole("textbox", { name: "Display name" });
-    const save = form.getByRole("button", { name: "Save changes" });
-    await expect(save).toBeDisabled();
-    await expect(getComputedStyle(save).opacity).toBe("1");
-    await userEvent.type(name, "יומן טיסה 42");
-    await expect(name).toHaveStyle({ direction: "rtl" });
-    await userEvent.clear(name);
-    await userEvent.type(name, "Launch map");
-    await expect(name).toHaveStyle({ direction: "ltr" });
-    await userEvent.click(form.getByRole("radio", { name: "Rocket" }));
-    await userEvent.click(save);
+    await userEvent.click(form.getByRole("button", { name: "Atlas" }));
+    await userEvent.clear(form.getByLabelText("Display name"));
+    await userEvent.type(form.getByLabelText("Display name"), "Atlas beta");
+    await expect(form.getByLabelText("Display name")).toHaveValue("Atlas beta");
+    await userEvent.clear(form.getByLabelText("Display name"));
+    await userEvent.type(form.getByLabelText("Display name"), "Launch map");
+    await userEvent.click(form.getByRole("button", { name: "Icon and color for Atlas" }));
+    const ui = within(document.body);
+    await userEvent.click(await ui.findByRole("radio", { name: "Teal" }));
+    await userEvent.type(ui.getByRole("combobox", { name: "Search icons" }), "rocket");
+    await userEvent.click(await ui.findByRole("gridcell", { name: "Rocket" }));
+    await userEvent.click(ui.getByRole("button", { name: "Done" }));
+    await userEvent.click(form.getByRole("button", { name: "Save changes" }));
     await expect(window.tuki.remote.request).toHaveBeenCalledExactlyOnceWith({
       type: "setProjectDisplay",
       projectId: "maps",
       title: "Launch map",
-      icon: "🚀",
+      appearance: { icon: "rocket", color: "teal" },
     });
-    // The new-thread defaults read the confirmed preferences, independently of the editor.
-    const defaults = within(form.getByRole("combobox", { name: "Project" }));
-    await expect(defaults.getByRole("option", { name: /^Atlas/ })).toHaveValue("maps");
-    usePreferences.setState(launch);
-    await expect(await defaults.findByRole("option", { name: /^Launch map/ })).toHaveValue("maps");
-    await expect(form.getByRole("combobox", { name: "Project" })).toHaveValue("maps");
-    await expect(form.getByRole("radio", { name: "Rocket" })).toBeChecked();
-    await expect(form.getByRole("button", { name: "Save changes" })).toBeDisabled();
+    usePreferences.setState({
+      projectTitles: launch.projectTitles,
+      projectAppearances: {
+        [atlas]: { suggestedIcon: "folder", suggestedColor: "blue", icon: "rocket", color: "teal" },
+        [useChats.getState().projectFolders![0]!.root]: {
+          suggestedIcon: "mountain",
+          suggestedColor: "orange",
+        },
+      },
+    });
+    await expect(await form.findByRole("button", { name: "Launch map" })).toBeVisible();
     region.scrollIntoView({ block: "center" });
   },
 });
-
 export const ProjectDisplayCleared = meta.story({
   args: { page: "projects" },
   beforeEach: projectDisplay("custom"),
   play: async ({ canvas, userEvent }) => {
-    const region = canvas.getByRole("region", { name: "Projects" });
-    const form = within(region);
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Project" }), "maps");
-    const name = form.getByRole("textbox", { name: "Display name" });
-    await expect(name).toHaveValue("Launch map");
-    await expect(form.getByRole("radio", { name: "Rocket" })).toBeChecked();
-    await userEvent.clear(name);
-    await userEvent.click(form.getByRole("radio", { name: "Default folder" }));
+    const form = within(canvas.getByRole("region", { name: "Projects" }));
+    await userEvent.click(form.getByRole("button", { name: "Launch map" }));
+    await userEvent.clear(form.getByLabelText("Display name"));
+    await userEvent.click(
+      form.getByRole("button", { name: "Icon and color for Launch map · map" }),
+    );
+    const ui = within(document.body);
+    // A legacy text marker and a catalog icon can have the exact same spelling.
+    await userEvent.type(await ui.findByRole("combobox", { name: "Search icons" }), "map");
+    await userEvent.click(await ui.findByRole("gridcell", { name: "Map" }));
+    await expect(form.getByRole("button", { name: "Icon and color for Launch map" })).toBeVisible();
+    await userEvent.click(await ui.findByRole("button", { name: "Use automatic icon" }));
+    await userEvent.click(ui.getByRole("button", { name: "Done" }));
     await userEvent.click(form.getByRole("button", { name: "Save changes" }));
     await expect(window.tuki.remote.request).toHaveBeenCalledExactlyOnceWith({
       type: "setProjectDisplay",
       projectId: "maps",
       title: null,
-      icon: null,
+      appearance: { icon: null },
     });
     usePreferences.setState({ projectTitles: {}, projectIcons: {} });
-    const defaults = within(form.getByRole("combobox", { name: "Project" }));
-    await expect(await defaults.findByRole("option", { name: /^Atlas/ })).toHaveValue("maps");
-    await expect(form.getByRole("textbox", { name: "Display name" })).toHaveValue("");
-    await expect(form.getByRole("radio", { name: "Default folder" })).toBeChecked();
-    region.scrollIntoView({ block: "center" });
+    await expect(await form.findByRole("button", { name: "Atlas" })).toBeVisible();
   },
 });
-
 export const ProjectDisplayPending = meta.story({
   args: { page: "projects" },
   beforeEach: projectDisplay("pending"),
   play: async ({ canvas, userEvent }) => {
-    const region = canvas.getByRole("region", { name: "Projects" });
-    const form = within(region);
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Project" }), "paths");
-    await userEvent.click(form.getByRole("radio", { name: "Rocket" }));
-    await userEvent.click(form.getByRole("button", { name: "Save changes" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Trails" }));
+    await userEvent.clear(canvas.getByLabelText("Display name"));
+    await userEvent.type(canvas.getByLabelText("Display name"), "Rail map");
+    await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
     await expect(window.tuki.remote.request).toHaveBeenCalledExactlyOnceWith({
       type: "setProjectDisplay",
       projectId: "paths",
-      icon: "🚀",
+      title: "Rail map",
     });
-    await expect(form.getByRole("button", { name: "Saving…" })).toBeDisabled();
-    await expect(form.getByRole("textbox", { name: "Display name" })).toBeDisabled();
-    region.scrollIntoView({ block: "center" });
+    await expect(canvas.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    await expect(canvas.getByLabelText("Display name")).toBeDisabled();
   },
 });
-
 export const ProjectDisplayRejected = meta.story({
   tags: ["phone"],
   beforeEach: projectDisplay("rejected"),
   render: () => <ProjectSettings />,
   play: async ({ canvas, userEvent }) => {
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Project" }), "maps");
-    const name = canvas.getByRole("textbox", { name: "Display name" });
-    await userEvent.type(name, "Temporary");
+    const rename = async () => {
+      await userEvent.click(canvas.getByRole("button", { name: "Atlas" }));
+      const field = canvas.getByLabelText("Display name");
+      await userEvent.clear(field);
+      return field;
+    };
+    await userEvent.type(await rename(), "Temporary");
     await userEvent.click(canvas.getByRole("button", { name: "Cancel" }));
-    await userEvent.click(
-      await within(document.body).findByRole("button", { name: "Discard changes" }),
-    );
-    await expect(name).toHaveValue("");
     await expect(window.tuki.remote.request).not.toHaveBeenCalled();
+    const name = await rename();
     await userEvent.type(name, "Field maps");
     await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
     await expect(window.tuki.remote.request).toHaveBeenCalledExactlyOnceWith({
@@ -640,8 +638,9 @@ export const ProjectDisplayOffline = meta.story({
   play: async ({ canvas, userEvent }) => {
     const region = canvas.getByRole("region", { name: "Projects" });
     const form = within(region);
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Project" }), "maps");
-    await expect(form.getByRole("radio", { name: "Saved icon ME" })).toBeChecked();
+    await expect(form.getByText("ME")).toBeVisible();
+    await expect(form.getByRole("button", { name: "Icon and color for Atlas · ME" })).toBeVisible();
+    await userEvent.click(form.getByRole("button", { name: "Atlas" }));
     await userEvent.type(form.getByRole("textbox", { name: "Display name" }), "Local edit");
     await expect(form.getByRole("button", { name: "Save changes" })).toBeDisabled();
     await expect(form.getByRole("button", { name: "Cancel" })).toBeEnabled();

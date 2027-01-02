@@ -1,4 +1,4 @@
-:is(.app-icon, .icon-colors label) {
+:is(.app-icon, .icon-colors label, .legacy-project-icon) {
   &[data-color="red"] {
     --icon-color: light-dark(#b3261e, #ff6b6b);
   }
@@ -161,4 +161,56 @@ svg.app-icon[data-color]:not([data-color="default"]) {
 }
 .icon-picker > p:empty {
   display: none;
+}
+
+.legacy-project-icon:not([data-color="default"]) {
+  color: var(--icon-color);
+  background: color-mix(in srgb, var(--icon-color) 18%, transparent);
+  padding: 1px 3px;
+  border-radius: 4px;
+}
+.popup.project-picker > .project-auto {
+  padding: 0;
+  color: var(--fg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+}
+.project-auto button {
+  background: none;
+  color: var(--accent);
+  min-height: 24px;
+  padding: 0 4px;
+}
+.project-auto button:disabled {
+  color: var(--muted);
+  opacity: 1;
+}
+.popup.icon-picker.project-picker {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.project-picker .icon-colors label:has(:checked) span {
+  outline: 1px solid var(--fg);
+  outline-offset: 2px;
+}
+.popup.icon-picker.project-picker > .icon-scroll {
+  flex-basis: 156px;
+}
+.popup.project-picker .icon-row svg {
+  width: 18px;
+  height: 18px;
+}
+.project-picker .icon-row [aria-current] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.project-picker .soft-btn {
+  align-self: end;
+  flex: none;
+}
+@media (forced-colors: active) {
+  .project-picker .icon-row [aria-current] {
+    outline: 2px solid Highlight;
+  }
 }

@@ -1,5 +1,8 @@
 import { useDiscard } from "../host/editorDrafts";
-import { useState } from "react";
+import type { ProjectAppearanceEdit } from "@tuki/protocol";
+import { ProjectIconPicker } from "./ProjectIconPicker";
+import { ChevronRight } from "lucide-react";
+import { useState, useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useChats } from "../chat/store";
 import { useHost } from "../host/host";
@@ -17,7 +20,11 @@ export function ProjectDialog({
   const host = useHost();
   const [name, setName] = useState("");
   const [git, setGit] = useState(false);
-  const guard = useDiscard(!!name || git);
+  const [options, setOptions] = useState(false);
+  const [appearance, setAppearance] = useState<ProjectAppearanceEdit>({});
+  const input = useRef<HTMLInputElement>(null);
+  const changed = !!appearance.icon || !!appearance.color;
+  const guard = useDiscard(!!name || git || changed);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   async function create() {
@@ -26,8 +33,8 @@ export function ProjectDialog({
     try {
       await host.platform.remote.request(
         threadId
-          ? { type: "promoteScratch", threadId, name: name.trim() }
-          : { type: "createProject", name: name.trim(), git },
+          ? { type: "promoteScratch", threadId, name: name.trim(), ...(changed && { appearance }) }
+          : { type: "createProject", name: name.trim(), git, ...(changed && { appearance }) },
       );
       close();
     } catch (reason) {
@@ -45,41 +52,36 @@ export function ProjectDialog({
       <Dialog.Portal>
         {guard.dialog}
         <Dialog.Overlay className="shade" />
-        <Dialog.Content className="dialog">
+        <Dialog.Content
+          className="dialog project-dialog"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            input.current?.focus();
+          }}
+        >
           <Dialog.Title>{threadId ? "Turn into project" : "New project"}</Dialog.Title>
-          <Dialog.Description>
+          <Dialog.Description hidden={!threadId}>
             {threadId
               ? "Keep the conversation and its files in place. Threads sharing this folder will join the project."
-              : "Tuki creates a separate folder for each project."}
+              : "Enter a name to create a project. The icon and color are optional."}
           </Dialog.Description>
-          {!threadId && (
-            <div className="project-location">
-              {destination && (
-                <div>
-                  New folder inside <bdi dir="ltr">{destination}</bdi>
-                </div>
-              )}
-              {openFolder && (
-                <button
-                  className="text-action"
-                  type="button"
-                  disabled={pending}
-                  onClick={() => guard.confirm(openFolder)}
-                >
-                  Use an existing folder
-                </button>
-              )}
-            </div>
-          )}
           <form
             onSubmit={(event) => {
               event.preventDefault();
               void create();
             }}
           >
-            <label>
-              Project name
+            <div className="project-entry">
+              <ProjectIconPicker
+                name={name.trim()}
+                value={appearance}
+                onChange={setAppearance}
+                disabled={pending}
+              />
               <input
+                ref={input}
+                aria-label="Project name"
+                placeholder="Project name"
                 dir="auto"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
@@ -87,12 +89,11 @@ export function ProjectDialog({
                 disabled={pending}
                 required
               />
-            </label>
-            {!threadId && (
-              <div>
+            </div>
+            {!threadId && options && (
+              <div className="project-location">
                 <label className="project-init row">
                   <input
-                    aria-describedby="git-help"
                     type="checkbox"
                     checked={git}
                     disabled={pending}
@@ -100,15 +101,37 @@ export function ProjectDialog({
                   />
                   Initialize Git
                 </label>
-                <p id="git-help">
-                  {git
-                    ? "Review changes and save versions locally. Nothing is published."
-                    : "You can enable Git later in Changes to review edits and save versions."}
-                </p>
+                {destination && (
+                  <div>
+                    New folder inside <bdi dir="ltr">{destination}</bdi>
+                  </div>
+                )}
+                {openFolder && (
+                  <button
+                    type="button"
+                    className="text-action"
+                    disabled={pending}
+                    onClick={() => guard.confirm(openFolder)}
+                  >
+                    Use an existing folder
+                  </button>
+                )}
               </div>
             )}
             {error && <p role="alert">{error}</p>}
             <div className="row">
+              {!threadId && (
+                <button
+                  type="button"
+                  className="text-action project-options"
+                  aria-expanded={options}
+                  onClick={() => setOptions(!options)}
+                  disabled={pending}
+                >
+                  <ChevronRight aria-hidden />
+                  Options{git && !options ? " · Git" : ""}
+                </button>
+              )}
               <Dialog.Close type="button" className="soft-btn" disabled={pending}>
                 Cancel
               </Dialog.Close>

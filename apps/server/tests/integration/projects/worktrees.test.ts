@@ -1397,6 +1397,9 @@ test("a granted agent can launch, follow up, and cancel only its own isolated ta
   });
   assert.equal(project.title, "Checkout");
   assert.equal(project.icon, "C");
+  const appearances = (await connect()).views[0].preferences.projectAppearances;
+  assert.ok(appearances?.[source.root]);
+  assert.equal(appearances[workspace], undefined);
   assert.equal(project.provider, "codex");
   await act(threadId, { type: "deleteThread" });
   await act(source.threadId, { type: "selectThread" });

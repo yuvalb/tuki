@@ -19,7 +19,14 @@ test("project menu opens the requested project and settings follow the available
     .click();
   await page.getByRole("menuitem", { name: "Project settings", exact: true }).click();
   const shell = page.locator(".settings-shell");
-  await expect(page.locator("#display-project")).toHaveAttribute("title", workspace.dir);
+  const rename = page.locator(".project-display[data-current] .project-rename");
+  await expect(rename).toHaveAttribute("title", workspace.dir);
+  await rename.click();
+  const name = page.getByRole("textbox", { name: "Display name" });
+  await name.fill("Unsaved name");
+  await name.press("Escape");
+  await expect(rename).toBeFocused();
+  await expect(rename).toHaveText(basename(workspace.dir));
   await shell.evaluate((el) => (el.style.width = "355px"));
   await expect(page.getByRole("navigation", { name: "Preferences" })).toBeHidden();
   await page.getByRole("button", { name: "All settings" }).click();
@@ -40,9 +47,10 @@ test("removing and reopening a project updates Settings in both windows", async 
     await viewer.keyboard.press("Control+Comma");
     await viewer.getByRole("button", { name: "Projects", exact: true }).click();
   }
+  await settings(desktop).locator(".project-rename").click();
   await name(desktop).fill("Lake trails");
   await settings(desktop).getByRole("button", { name: "Save changes" }).click();
-  await expect(name(page)).toHaveValue("Lake trails");
+  await expect(settings(page).locator(".project-rename")).toHaveText("Lake trails");
 
   await expect(settings(page).getByRole("button", { name: "Remove project" })).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -89,7 +97,7 @@ test("removing and reopening a project updates Settings in both windows", async 
   }
   await settings(desktop).getByRole("button", { name: "Reopen" }).click();
   for (const viewer of [desktop, page]) {
-    await expect(name(viewer)).toHaveValue("Lake trails");
+    await expect(settings(viewer).locator(".project-rename")).toHaveText("Lake trails");
     await expect(settings(viewer).getByText("Removed projects")).toHaveCount(0);
   }
 });
@@ -98,31 +106,47 @@ test("reverted display edits follow the other viewer's next save", async ({ work
   const desktop = await workspace.open(peer);
   const form = (viewer: Page) => viewer.getByRole("region", { name: "Projects" });
   const name = (viewer: Page) => form(viewer).getByRole("textbox", { name: "Display name" });
-  const icon = (viewer: Page, name: string) => form(viewer).getByRole("radio", { name });
-  const save = (viewer: Page) => form(viewer).getByRole("button", { name: "Save changes" });
+
   for (const viewer of [desktop, page]) {
     await viewer.keyboard.press("Control+Comma");
     await viewer.getByRole("button", { name: "Projects", exact: true }).click();
+    await form(viewer).locator(".project-rename").click();
   }
   await name(page).fill("Notes");
   await name(page).clear();
-  await icon(page, "Default folder").press("ArrowRight");
-  await expect(icon(page, "Rocket")).toBeChecked();
-  await icon(page, "Default folder").check();
-  await expect(save(page)).toBeDisabled();
-
+  await pickIcon(page, "Rocket");
+  await resetIcon(page);
   await name(desktop).fill("Field notes");
-  await icon(desktop, "Books").check();
-  await save(desktop).click();
+  await pickIcon(desktop, "Book open");
+  await form(desktop).getByRole("button", { name: "Save changes" }).click();
   await expect(name(page)).toHaveValue("Field notes");
-  await expect(icon(page, "Books")).toBeChecked();
-  await expect(save(page)).toBeDisabled();
+  await expect(form(page).locator(".lucide-book-open")).toBeVisible();
   await name(page).fill("Notebook");
-  await save(page).click();
-  await expect(name(desktop)).toHaveValue("Notebook");
-  await expect(icon(desktop, "Books")).toBeChecked();
+  await name(page).press("Enter");
+  await expect(form(desktop).locator(".project-rename")).toHaveText("Notebook");
+  await expect(form(desktop).locator(".lucide-book-open")).toBeVisible();
 });
-
+async function pickIcon(page: Page, name: string, project?: string) {
+  const ui = page.getByRole("region", { name: "Projects" });
+  await (
+    project
+      ? ui.getByRole("button", { name: "Icon and color for " + project, exact: true })
+      : ui.locator(".icon-trigger")
+  ).click();
+  await page.getByRole("combobox", { name: "Search icons" }).fill(name);
+  await page.getByRole("gridcell", { name, exact: true }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+}
+async function resetIcon(page: Page, project?: string) {
+  const ui = page.getByRole("region", { name: "Projects" });
+  await (
+    project
+      ? ui.getByRole("button", { name: "Icon and color for " + project, exact: true })
+      : ui.locator(".icon-trigger")
+  ).click();
+  await page.getByRole("button", { name: "Use automatic icon", exact: true }).click();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+}
 for (const client of ["Electron", "web"]) {
   test(`${client} saves and clears a project's display name and icon across viewers`, async ({
     workspace,
@@ -134,10 +158,9 @@ for (const client of ["Electron", "web"]) {
     const alias = "יומן טיסה 42!";
     const neighbor = "Base camp";
     const settings = editor.getByRole("region", { name: "Projects" });
-    const select = settings.getByRole("combobox", { name: "Project", exact: true });
+    const rename = (name: string) => settings.getByRole("button", { name, exact: true });
     const name = settings.getByRole("textbox", { name: "Display name" });
-    const rocket = settings.getByRole("radio", { name: "Rocket" });
-    const folder = settings.getByRole("radio", { name: "Default folder" });
+
     const save = settings.getByRole("button", { name: "Save changes" });
     const sidebar = observer.getByRole("navigation", { name: "Projects" });
     const row = (name: string) => sidebar.getByRole("button", { name, exact: true });
@@ -147,12 +170,12 @@ for (const client of ["Electron", "web"]) {
     // Give the neighboring project its own overrides so replacing the entire map fails.
     await editor.keyboard.press("Control+Comma");
     await editor.getByRole("button", { name: "Projects", exact: true }).click();
-    await expect(select.locator("option:checked")).toContainText(basename(workspace.dir));
+    await rename(basename(workspace.dir)).click();
     await name.fill(neighbor);
-    await rocket.check();
+    await pickIcon(editor, "Rocket");
     await save.click();
     await expect(heading(observer)).toHaveAccessibleName(neighbor);
-    await expect(row(neighbor)).toContainText("🚀");
+    await expect(row(neighbor).locator(".lucide-rocket")).toBeVisible();
 
     await observer.getByRole("button", { name: "New project", exact: true }).click();
     await observer.getByRole("textbox", { name: "Project name" }).fill(original);
@@ -160,27 +183,20 @@ for (const client of ["Electron", "web"]) {
     await expect(project(observer)).toHaveText(original);
     const root = await project(observer).getAttribute("title");
     if (!root) throw new Error("Missing working folder");
-    const id = await select.locator("option").filter({ hasText: original }).getAttribute("value");
-    if (!id) throw new Error("Missing project ID");
-    await select.selectOption(id);
-    await expect(name).toHaveValue("");
-    await expect(folder).toBeChecked();
-    await expect(save).toBeDisabled();
+
+    await rename(original).click();
+    await expect(name).toHaveAttribute("placeholder", original);
     await name.fill(alias);
     await expect(name).toHaveCSS("direction", "rtl");
-    await rocket.check();
-    await expect(select).toBeDisabled();
+    await pickIcon(editor, "Rocket", original);
     await settings.getByRole("button", { name: "Cancel", exact: true }).click();
-    await editor.getByRole("button", { name: "Discard changes" }).click();
-    await expect(name).toHaveValue("");
-    await expect(folder).toBeChecked();
-    await expect(select).toBeEnabled();
+    await expect(rename(original)).toBeVisible();
     await expect(heading(observer)).toHaveAccessibleName(original);
-    await expect(row(original)).not.toContainText("🚀");
+    await expect(row(original).locator(".lucide-rocket")).toHaveCount(0);
+    await rename(original).click();
     await name.fill(alias);
-    await rocket.check();
+    await pickIcon(editor, "Rocket", original);
     await save.click();
-
     const checkDisplay = async (title: string) => {
       const direction = title === alias ? "rtl" : "ltr";
       await expect(heading(observer)).toHaveAccessibleName(title);
@@ -189,16 +205,16 @@ for (const client of ["Electron", "web"]) {
       await expect(project(observer)).toHaveAttribute("title", root);
       await expect(row(title)).toHaveAttribute("title", root);
       await expect(row(neighbor)).toHaveAttribute("title", workspace.dir);
-      await expect(row(neighbor)).toContainText("🚀");
+      await expect(row(neighbor).locator(".lucide-rocket")).toBeVisible();
       await heading(observer).click();
       await expect(item(title)).toHaveAttribute("aria-checked", "true");
       await expect(item(title).locator(".project-choice-name")).toHaveCSS("direction", direction);
       await expect(item(title)).toHaveAttribute("title", root);
       await expect(item(neighbor)).toHaveAttribute("aria-checked", "false");
-      await expect(item(neighbor)).toContainText("🚀");
+      await expect(item(neighbor).locator(".lucide-rocket")).toBeVisible();
       for (const label of [row(title), item(title)]) {
-        if (title === alias) await expect(label.getByText("🚀", { exact: true })).toBeVisible();
-        else await expect(label).not.toContainText("🚀");
+        if (title === alias) await expect(label.locator(".lucide-rocket")).toBeVisible();
+        else await expect(label.locator(".lucide-rocket")).toHaveCount(0);
       }
       await observer.keyboard.press("Escape");
       await expect(menu).toBeHidden();
@@ -216,16 +232,14 @@ for (const client of ["Electron", "web"]) {
     await expect(project(editor)).toHaveAttribute("title", workspace.dir);
     await editor.keyboard.press("Control+Comma");
     await editor.getByRole("button", { name: "Projects", exact: true }).click();
-    await select.selectOption(id);
+    await rename(alias).click();
     await expect(name).toHaveValue(alias);
-    await expect(rocket).toBeChecked();
-    await expect(save).toBeDisabled();
+    await expect(settings.locator(".lucide-rocket")).toHaveCount(2);
     await name.clear();
-    await folder.check();
+    await resetIcon(editor, alias);
     await save.click();
     await checkDisplay(original);
-    await expect(select).toHaveValue(id);
-    await expect(select.locator("option:checked")).toContainText(original);
+    await expect(rename(original)).toBeVisible();
     await observer.reload();
     await checkDisplay(original);
   });
@@ -271,6 +285,7 @@ test("a late display save preserves typing after reopening Settings", async ({
   await desktop.keyboard.press("Control+Comma");
   await desktop.getByRole("button", { name: "Projects", exact: true }).click();
   await settings();
+  await page.locator(".project-rename").click();
   await name.fill("Map");
   await page
     .getByRole("region", { name: "Projects" })
@@ -280,11 +295,43 @@ test("a late display save preserves typing after reopening Settings", async ({
   await page.keyboard.press("Escape");
   await settings();
   await name.fill("Map details");
-  const rocket = page.getByRole("radio", { name: "Rocket" });
-  await rocket.check();
+  await pickIcon(page, "Rocket");
   await held.evaluate((g) => g.resume());
   await held.dispose();
-  await expect(desktop.getByRole("textbox", { name: "Display name" })).toHaveValue("Map");
+  await expect(desktop.locator(".project-rename")).toHaveText("Map");
   await expect(name).toHaveValue("Map details");
-  await expect(rocket).toBeChecked();
+  await expect(page.locator(".project-display .lucide-rocket")).toBeVisible();
+});
+
+test("creation previews the name and can pin even the suggested color", async ({
+  workspace,
+  page,
+}) => {
+  await workspace.open(peer);
+  await page.getByRole("button", { name: "New project", exact: true }).click();
+  const name = page.getByRole("textbox", { name: "Project name" });
+  await expect(name).toBeFocused();
+  await name.fill("Weather");
+  const trigger = page.locator(".project-entry .icon-trigger");
+  await expect(trigger.locator(".lucide-cloud-rain")).toHaveAttribute("data-color", "blue");
+  await trigger.click();
+  await page.getByRole("radio", { name: "Blue", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Use automatic color", exact: true }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await name.fill("Podcast");
+  await expect(trigger.locator(".lucide-headphones")).toHaveAttribute("data-color", "blue");
+  await name.press("Enter");
+  const row = page
+    .getByRole("button", { name: "Podcast", exact: true })
+    .locator(".lucide-headphones");
+  await expect(row).toHaveAttribute("data-color", "blue");
+  await page.reload();
+  await expect(row).toHaveAttribute("data-color", "blue");
+  await page.keyboard.press("Control+Comma");
+  await page.getByRole("button", { name: "Projects", exact: true }).click();
+  await page.getByRole("button", { name: "More settings for Podcast" }).click();
+  await page.getByRole("button", { name: "New thread defaults" }).click();
+  await expect(page.locator("#model-scope option:checked")).toContainText("Podcast");
 });

@@ -127,6 +127,7 @@ test("No Project, promotion and shared project context across Electron and web",
     await expect(prompt(desktop)).toHaveValue("");
     await button(desktop, "Contexts").click();
     await button(desktop, "New project").click();
+    await button(desktop, "Options").click();
     await expect(desktop.getByRole("checkbox", { name: "Initialize Git" })).not.toBeChecked();
     await button(desktop, "Cancel").click();
     await expect(crumb(desktop)).toHaveText("No Project");
@@ -155,6 +156,7 @@ test("No Project, promotion and shared project context across Electron and web",
     await expect(web.locator(".center")).toBeHidden();
     await expect(button(web, "No Project")).toBeInViewport({ ratio: 1 });
     await button(web, "New project").click();
+    await button(web, "Options").click();
     await web.getByRole("checkbox", { name: "Initialize Git" }).check();
     await create(web, "Sample app");
     const gitRoot = await crumb(web).getAttribute("title");

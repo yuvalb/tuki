@@ -268,8 +268,14 @@ impl Hub {
                     .visible_threads()
                     .any(|t| !roots.contains(&t.meta.workspace))
                 {
-                    d.register_conversation(&self.store, folder, None, String::new())
-                        .await?;
+                    d.register_conversation(
+                        &self.store,
+                        folder,
+                        None,
+                        String::new(),
+                        Default::default(),
+                    )
+                    .await?;
                 }
             }
             let mut prefs = d.preferences.clone();

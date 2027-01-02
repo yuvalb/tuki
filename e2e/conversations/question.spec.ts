@@ -15,9 +15,10 @@ for (const version of ["1", "2"]) {
       await desktop.getByRole("button", { name: "Settings", exact: true }).click();
       await desktop.getByRole("button", { name: "Projects", exact: true }).click();
       const projects = desktop.getByRole("region", { name: "Projects" });
+      await projects.locator(".project-rename").first().click();
       await projects.getByLabel("Display name").fill(projectName);
       await projects.getByRole("button", { name: "Save changes" }).click();
-      await expect(projects.locator("option:checked")).toContainText(projectName);
+      await expect(projects.locator(".project-rename").first()).toContainText(projectName);
       await desktop.keyboard.press("Escape");
       await input.fill("Prepare reports");
       await input.press("Enter");

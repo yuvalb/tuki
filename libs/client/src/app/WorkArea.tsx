@@ -1,3 +1,4 @@
+import { useProjectSymbol } from "../projects/ProjectIconPicker";
 import { FileOrigin } from "../workspace/FileActions";
 import { TurnAnnouncements } from "./TurnAnnouncements";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -9,7 +10,6 @@ import {
   ChevronDown,
   ChevronRight,
   CornerDownRight,
-  Folder,
   Inbox,
   LoaderCircle,
 } from "lucide-react";
@@ -36,7 +36,7 @@ import type { Thread, UserPrompt } from "../chat/history";
 import { busy, useChats, type Conversation, useChatActions } from "../chat/store";
 import { progressText, useFolder } from "../chat/state";
 import { ParrotScene } from "../parrot/ParrotScene";
-import { useProjectIcon, useProjectChoices, useProjectLabel } from "../preferences/store";
+import { useProjectChoices, useProjectLabel } from "../preferences/store";
 import { useHost } from "../host/host";
 import { useAgents } from "../agents/agents";
 import { CopyButton } from "../chat/MessageActions";
@@ -573,7 +573,7 @@ const Transcript = memo(function Transcript({
 
 function ProjectChoices({ projects }: { projects: string[] }) {
   const label = useProjectLabel(useHost().platform.phone ? "compact" : "name");
-  const icon = useProjectIcon();
+  const symbol = useProjectSymbol();
   const choices = [
     { root: "", name: "No Project" },
     ...projects.map((root) => ({ root, name: label(root) })),
@@ -582,7 +582,7 @@ function ProjectChoices({ projects }: { projects: string[] }) {
   for (const { name } of choices) counts.set(name, (counts.get(name) ?? 0) + 1);
   return choices.map(({ root, name }) => (
     <Menu.RadioItem key={root} value={root} textValue={name} title={root || undefined}>
-      {!root ? <Inbox /> : icon(root) ? <b aria-hidden="true">{icon(root)}</b> : <Folder />}
+      {!root ? <Inbox /> : symbol(root)}
       <span className="project-choice-name" dir="auto">
         {name}
         {root && counts.get(name)! > 1 && <small dir="ltr">{root}</small>}
