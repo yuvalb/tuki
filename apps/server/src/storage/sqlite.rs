@@ -77,7 +77,8 @@ impl Sqlite {
         )?;
         db.execute_batch("CREATE TABLE IF NOT EXISTS managed_worktrees(root TEXT PRIMARY KEY);")?;
         db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS agent_accounts(id TEXT PRIMARY KEY, data TEXT NOT NULL);",
+            "CREATE TABLE IF NOT EXISTS agent_accounts(id TEXT PRIMARY KEY, data TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS limit_history(provider TEXT NOT NULL, hour INTEGER NOT NULL, time INTEGER NOT NULL, meters TEXT NOT NULL, reported INTEGER NOT NULL, PRIMARY KEY(provider,hour,reported));",
         )?;
         db.execute_batch("CREATE TABLE IF NOT EXISTS retired_agents(install_id TEXT PRIMARY KEY, provider TEXT NOT NULL);")?;
         // Keep the legacy roots (including aliases) untouched. A path is a workspace,
@@ -591,6 +592,7 @@ impl Storage for Sqlite {
                 if tx.execute("DELETE FROM agents WHERE id=?", [&id])? != 1 {
                     return Err("Unknown agent.".into());
                 }
+                tx.execute("DELETE FROM limit_history WHERE provider=?1 OR instr(provider,?1||'~')=1", [&id])?;
                 // Extra accounts stay. Installing the agent again brings them back.
                 tx.execute(
                     "DELETE FROM accounts WHERE provider=?1 OR instr(provider,?1||'~')=1",
@@ -614,6 +616,7 @@ impl Storage for Sqlite {
                     return Err("Unknown account.".into());
                 }
                 tx.execute("DELETE FROM accounts WHERE provider=?", [&id])?;
+                tx.execute("DELETE FROM limit_history WHERE provider=?", [&id])?;
                 put_preferences(&tx, &preferences)?;
                 tx.commit()?;
             }
@@ -663,15 +666,25 @@ impl Storage for Sqlite {
                     [],
                 );
             }
-            SaveAccount {
-                provider,
-                root,
-                account,
-            } => {
-                db.execute(
-                    "INSERT OR REPLACE INTO accounts VALUES(?,?,?)",
-                    params![provider, root, account.to_string()],
-                )?;
+            UsageLimits { start } => {
+                return many(db, "SELECT json_object('provider',provider,'time',time,'meters',json(meters))
+                    FROM limit_history WHERE time>=? ORDER BY time", [i64::try_from(start)?]);
+            }
+            SaveAccount { provider, root, account, meters, changed } => {
+                let tx = db.transaction()?;
+                tx.execute("INSERT OR REPLACE INTO accounts VALUES(?,?,?)", params![provider, root, account.to_string()])?;
+                if changed {
+                    tx.execute("DELETE FROM limit_history WHERE provider=?", [&provider])?;
+                }
+                if let Some(meters) = meters.filter(Value::is_array) {
+                    let time = account["checked"].as_i64().ok_or("Missing quota time")?;
+                    let hour = time / 3_600_000;
+                    // Snapshots replace earlier readings. Never add them like turn counters.
+                    tx.execute("INSERT OR REPLACE INTO limit_history VALUES(?,?,?,?,?)",
+                        params![provider, hour, time, meters.to_string(), meters != json!([])])?;
+                    tx.execute("DELETE FROM limit_history WHERE hour < ?", [hour.saturating_sub(90 * 24)])?;
+                }
+                tx.commit()?;
             }
             Threads => {
                 let mut stmt = db.prepare("SELECT id, data FROM threads")?;

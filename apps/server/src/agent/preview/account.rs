@@ -36,21 +36,31 @@ pub(super) async fn account(
         }
         cx.request(v::LoginAuthRequest::new(id)).await?;
     }
+    let mut owner = None;
     let state = if init.capabilities.auth.is_some_and(|a| a.status.is_some()) {
         let s = cx.request(v::AuthStatusRequest::new()).await?;
-        crate::agent::management::account_label(convert(s.state)?, convert(s.accounts)?)
+        let state = convert(s.state)?;
+        let accounts: Vec<_> = convert(s.accounts)?;
+        owner = crate::agent::management::limit_owner(&state, &accounts);
+        crate::agent::management::account_label(state, accounts)
     } else {
         "status_unavailable".into()
     };
-    let quota = if !logout && init.capabilities.quota.is_some() {
+    let (quota, meters) = if !logout && init.capabilities.quota.is_some() {
         match cx.request(v::QuotaStatusRequest::new()).await {
-            Ok(q) => crate::agent::management::quota_lines(convert(q.pools)?),
-            Err(_) => vec!["Quota unavailable".into()],
+            Ok(q) => crate::agent::management::quota_report(convert(q.pools)?),
+            Err(_) => (vec!["Quota unavailable".into()], vec![]),
         }
     } else {
-        vec![]
+        Default::default()
     };
     Ok(Msg::Account {
+        limit_owner: if logout {
+            Some("signed-out".into())
+        } else {
+            owner
+        },
+        meters: Some(meters),
         state,
         methods,
         terminals,

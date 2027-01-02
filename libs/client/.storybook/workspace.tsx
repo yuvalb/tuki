@@ -190,7 +190,6 @@ export function setupWorkspace() {
         request,
         setDraft,
         syncDraft: async () => {},
-        usage: async () => [],
         start: async () => {},
       },
       release: async () => {},

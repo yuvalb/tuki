@@ -361,6 +361,7 @@ pub(super) async fn run(
             async move |r: acp::AuthStatusUpdateNotification, _cx| {
                 let _ = account_updates
                     .send(Event::Message(ServerMessage::AccountState {
+                        limit_owner: management::limit_owner(&r.state,&r.accounts),
                         state: management::account_label(r.state,r.accounts),
                     }))
                     .await;
@@ -370,9 +371,10 @@ pub(super) async fn run(
         )
         .on_receive_notification(
             async move |r: acp::QuotaStatusUpdateNotification, _cx| {
+                let (lines, meters) = management::quota_report(r.pools);
                 let _ = quota_updates
                     .send(Event::Message(ServerMessage::Quota {
-                        lines: management::quota_lines(r.pools),
+                        lines, meters: Some(meters),
                     }))
                     .await;
                 Ok(())

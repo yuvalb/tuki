@@ -1,261 +1,284 @@
-import { ChartNoAxesColumn, ChevronDown, RefreshCw, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { basename, type Thread, type UsageRecord } from "../chat/history";
-import { aggregate, period, ranges, type Metric, type Range } from "./aggregate";
-import { useProjectLabel } from "./store";
-import { useChats } from "../chat/state";
+import { ChevronDown, RefreshCw, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { LimitMeter, LimitSnapshot } from "@tuki/protocol";
+import { readings, ranges, type Range } from "./aggregate";
 import { useAgents, useProviderColor, useProviderName } from "../agents/agents";
-import { day, hour, UsageChart } from "./UsageChart";
 import "./usage.css";
 
-const metrics = { cost: "Cost", tokens: "Tokens", limits: "Limits" } as const;
-const duration = { "24h": "Past 24h", "7d": "7 days", "30d": "30 days", "90d": "90 days" };
-const number = new Intl.NumberFormat();
-const amount = new Intl.NumberFormat(undefined, {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 6,
-});
-const percent = new Intl.NumberFormat(undefined, {
-  style: "percent",
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-const tokenFields = [
-  ["inputTokens", "Input"],
-  ["cachedReadTokens", "Cache reads"],
-  ["cachedWriteTokens", "Cache writes"],
-  ["outputTokens", "Output"],
-  ["thoughtTokens", "Reasoning"],
-] as const;
+const day = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const hour = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+function percent(value: number) {
+  return value > 0 && value < 0.01 ? "<0.01%" : number.format(value) + "%";
+}
+type Bins = ReturnType<typeof readings>;
 
+function UsageChart({ bins, color }: { bins: Bins; color: string }) {
+  const [selected, setSelected] = useState<number>();
+  const label = bins.length === 24 ? hour : day;
+  const last = bins.length - 1;
+  const position = (i: number) => (100 * i) / last;
+  const index = selected ?? last;
+  const current = bins[index]!;
+  const detail =
+    label.format(current.date) +
+    ", " +
+    (current.value === null ? "No report" : percent(current.value) + " used");
+  const x = position(index);
+  // The reference spans the full range. Start a new measured path after every gap.
+  let path = "";
+  const points = [];
+  for (const [i, { value }] of bins.entries()) {
+    if (value === null) continue;
+    const y = 100 - Math.min(value, 100);
+    const start = bins[i - 1]?.value == null;
+    const end = bins[i + 1]?.value == null;
+    if (start && end)
+      points.push(
+        <span
+          key={i}
+          className="usage-point"
+          style={{ left: position(i) + "%", top: y + "%", background: color }}
+        />,
+      );
+    else {
+      const left = position(Math.max(0, i - 0.5));
+      const right = position(Math.min(last, i + 0.5));
+      path += (start ? "M" + left + " " + y : "V" + y) + "H" + right;
+    }
+  }
+  return (
+    <div className="usage-plot">
+      <div className="usage-ticks" aria-hidden="true">
+        <span>100%</span>
+        <span>50%</span>
+        <span>0%</span>
+      </div>
+      <div className="usage-lines">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path
+            d="M0 100H100"
+            stroke="var(--muted)"
+            strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
+          />
+          {path && (
+            <path
+              d={path}
+              stroke={color}
+              strokeWidth="2.5"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+              fill="none"
+            />
+          )}
+        </svg>
+        {points}
+        <input
+          type="range"
+          aria-label="Explore limit by time"
+          aria-valuetext={detail}
+          min={0}
+          max={last}
+          value={index}
+          onChange={(e) => setSelected(e.target.valueAsNumber)}
+          onPointerMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            setSelected(
+              Math.round(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) * last),
+            );
+          }}
+          onPointerLeave={(e) => {
+            if (!e.currentTarget.matches(":focus-visible")) setSelected(undefined);
+          }}
+          onBlur={() => setSelected(undefined)}
+        />
+        <div className="usage-cursor" style={{ left: x + "%" }}>
+          <output style={{ transform: "translateX(-" + x + "%)" }}>{detail}</output>
+        </div>
+      </div>
+      <div className="usage-axis">
+        {[0, Math.floor(last / 2), last].map((i) => (
+          <span key={i}>{label.format(bins[i]!.date)}</span>
+        ))}
+      </div>
+      {bins.some((b) => b.value === null) && (
+        <p className="usage-key">
+          {bins.every((b) => b.value === null)
+            ? "No reports in this range"
+            : "Gray baseline · No report"}
+        </p>
+      )}
+    </div>
+  );
+}
+
+const duration = { "24h": "24h", "7d": "7 days", "30d": "30 days", "90d": "90 days" };
+const timestamp = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
 interface UsageProps {
-  records: UsageRecord[];
-  threads: Record<string, Thread>;
-  onThread: (id: string) => void;
+  records: LimitSnapshot[];
   onClose: () => void;
   onRefresh: () => void;
   loading?: boolean;
   error?: boolean;
 }
 
-function Filter({
-  name,
-  value,
-  label,
-  onChange,
-  children,
+function resetLabel(reset: string | null, now: number) {
+  const time = reset ? Date.parse(reset) : NaN;
+  if (!Number.isFinite(time)) return "Reset time unavailable";
+  const minutes = Math.ceil((time - now) / 60000);
+  if (minutes <= 0) return "Reset due · Awaiting update";
+  const hours = Math.floor(minutes / 60);
+  const left =
+    hours >= 24
+      ? Math.floor(hours / 24) + "d " + (hours % 24) + "h"
+      : (hours ? hours + "h " : "") + (minutes % 60) + "m";
+  return "Resets in " + left + " · " + timestamp.format(time);
+}
+
+function meterValue(m: LimitMeter) {
+  if (m.percent !== null) return percent(m.percent) + " used";
+  if (m.remaining !== null)
+    return [m.remaining.toLocaleString(), m.unit, "left"].filter(Boolean).join(" ");
+  if (m.status === "exhausted") return "Limit reached";
+  if (m.status === "unavailable") return "Unavailable";
+  return "Limit unknown";
+}
+
+function key(meter: LimitMeter) {
+  return JSON.stringify([meter.pool, meter.id]);
+}
+
+function AccountLimits({
+  records,
+  color,
+  now,
+  range,
+  onRange,
 }: {
-  name: string;
-  value: string;
-  label: string;
-  onChange: (value: string) => void;
-  children: ReactNode;
+  records: LimitSnapshot[];
+  color: string;
+  now: number;
+  range: Range;
+  onRange: (range: Range) => void;
 }) {
-  return (
-    <label className="usage-filter">
-      <span dir="auto">{label}</span>
-      <ChevronDown aria-hidden="true" />
-      <select
-        aria-label={name}
-        title={label}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {children}
-      </select>
-    </label>
-  );
-}
-
-function Totals({ records }: { records: UsageRecord[] }) {
-  const totals = tokenFields.flatMap(([key, label]) => {
-    let total: number | undefined;
-    for (const row of records) {
-      if (row[key] != null) total = (total ?? 0) + row[key];
-    }
-    return total === undefined ? [] : [{ label, total }];
-  });
-  if (!totals.length) return null;
-  return (
-    <section>
-      <h2>Totals</h2>
-      <dl className="usage-totals">
-        {totals.map(({ label, total }) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{number.format(total)}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
-}
-
-type Summary = ReturnType<typeof aggregate>;
-function Breakdown({
-  projectName,
-  result,
-  metric,
-  threads,
-  onThread,
-  format,
-}: Pick<UsageProps, "threads" | "onThread"> & {
-  projectName: (root: string) => string;
-  result: Summary;
-  metric: Metric;
-  format: (value: number) => string;
-}) {
-  const providerColor = useProviderColor();
-  const providerName = useProviderName();
-  const [byTime, setByTime] = useState(false);
-  const [page, setPage] = useState(1);
-  const context = metric === "limits";
-  const hourly = result.bins.length === 24;
-  const interval = hourly ? "Hour" : "Day";
-  const rows = byTime && !context ? result.bins.filter((bin) => bin.count).reverse() : result.rows;
-  return (
-    <section>
-      <div className="usage-section-head">
-        <h2>{context ? "Context limits" : "Breakdown"}</h2>
-        {!context && (
-          <div className="usage-switch" role="group" aria-label="Breakdown">
-            <button aria-pressed={!byTime} onClick={() => setByTime(false)}>
-              Thread
-            </button>
-            <button aria-pressed={byTime} onClick={() => setByTime(true)}>
-              {interval}
-            </button>
-          </div>
-        )}
+  const [selected, select] = useState("");
+  const reported = records.filter((row) => row.meters.length > 0);
+  const latest = reported.at(-1);
+  const stale = latest !== records.at(-1);
+  const meters = latest?.meters ?? [];
+  const numeric = meters.filter((m) => m.percent !== null);
+  const meter = numeric.find((m) => key(m) === selected) ?? numeric[0];
+  if (!meters.length)
+    return (
+      <div className="usage-empty">
+        <h2>Limits unavailable</h2>
+        <p>No account limits reported. Check sign-in and usage in the agent account.</p>
       </div>
-      {context && (
-        <p>
-          Latest reported context window per thread. Subscription limits and reset times are
-          unavailable here.
-        </p>
+    );
+  return (
+    <>
+      {stale && <p role="status">Limits unavailable. Showing the last report.</p>}
+      <div className="usage-meters">
+        {meters.map((m) => (
+          <section key={key(m)}>
+            <div className="usage-row">
+              <h2 dir="auto">{m.label}</h2>
+              <strong>{meterValue(m)}</strong>
+            </div>
+            {m.percent !== null && (
+              <div className="usage-track" aria-hidden="true">
+                <div style={{ background: color, width: Math.min(100, m.percent) + "%" }} />
+              </div>
+            )}
+            {m.status !== "unavailable" && (
+              <p>
+                {m.status === "exhausted" &&
+                  (m.percent !== null || m.remaining !== null) &&
+                  "Limit reached · "}
+                {m.status === "warning" && "Near limit · "}
+                {resetLabel(m.resetsAt, now)}
+              </p>
+            )}
+          </section>
+        ))}
+      </div>
+      {meter && (
+        <figure>
+          <div className="usage-row">
+            <label className="usage-filter">
+              <span dir="auto">{meter.label}</span>
+              {numeric.length > 1 && (
+                <>
+                  <ChevronDown aria-hidden />
+                  <select
+                    aria-label="Limit history"
+                    value={key(meter)}
+                    onChange={(e) => select(e.target.value)}
+                  >
+                    {numeric.map((m) => (
+                      <option key={key(m)} value={key(m)}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+            </label>
+            <div className="usage-switch" role="radiogroup" aria-label="Date range">
+              {ranges.map((value) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="range"
+                    checked={range === value}
+                    onChange={() => onRange(value)}
+                  />
+                  {duration[value]}
+                </label>
+              ))}
+            </div>
+          </div>
+          <UsageChart
+            key={range + key(meter)}
+            bins={readings(reported, meter, range, now)}
+            color={color}
+          />
+        </figure>
       )}
-      <table className="usage-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>{byTime && !context ? interval : "Thread"}</th>
-            <th>{context ? "Context used" : metrics[metric]}</th>
-            <th>{context ? "Used" : "Share"}</th>
-            {!context && <th>Reports</th>}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.slice(0, page * 12).map((row, i) => {
-            const latest = "latest" in row ? row.latest : undefined;
-            const share = context ? row.value : result.total ? row.value / result.total : undefined;
-            const color = latest ? providerColor(latest.provider) : "var(--fg)";
-            return (
-              <tr key={"date" in row ? +row.date : row.latest.threadId}>
-                <td>{i + 1}</td>
-                <td>
-                  {latest && (
-                    <div className="usage-thread">
-                      <i style={{ background: color }} />
-                      <button
-                        dir="auto"
-                        onClick={() => onThread(latest.threadId)}
-                        disabled={!threads[latest.threadId]}
-                        title={
-                          providerName(latest.provider) +
-                          " · " +
-                          projectName(latest.workspace) +
-                          " · " +
-                          day.format(latest.time)
-                        }
-                      >
-                        {threads[latest.threadId]?.title ?? "Unknown thread"}
-                      </button>
-                      <small>
-                        {projectName(latest.workspace)} · <time>{day.format(latest.time)}</time>
-                      </small>
-                    </div>
-                  )}
-                  {"date" in row && (hourly ? hour : day).format(row.date)}
-                  {context ? (
-                    <progress aria-label="Context used" value={Math.min(1, row.value)} max={1} />
-                  ) : (
-                    <div className="usage-share">
-                      <div style={{ width: (share ?? 0) * 100 + "%", background: color }} />
-                    </div>
-                  )}
-                </td>
-                <td>
-                  {context && latest
-                    ? number.format(latest.used!) + " / " + number.format(latest.size!)
-                    : format(row.value)}
-                </td>
-                <td>{share === undefined ? "—" : percent.format(share)}</td>
-                {!context && <td>{row.count}</td>}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {rows.length > page * 12 && (
-        <button className="usage-more" onClick={() => setPage(page + 1)}>
-          Show more {byTime && !context ? "periods" : "threads"}
-        </button>
-      )}
-    </section>
+      {latest && <p>Last report · {timestamp.format(latest.time)}</p>}
+    </>
   );
 }
 
-export function Usage({
-  records: reports,
-  threads,
-  onThread,
-  onClose,
-  onRefresh,
-  loading,
-  error,
-}: UsageProps) {
+export function Usage({ records, onRefresh, onClose, loading, error }: UsageProps) {
   const providerName = useProviderName();
   const providerColor = useProviderColor();
+  const agents = useAgents((s) => s.all);
   const dialog = useRef<HTMLDialogElement>(null);
+  const [range, setRange] = useState<Range>("7d");
+  const [selected, select] = useState("");
+  const [now, setNow] = useState(Date.now);
   useLayoutEffect(() => {
     const element = dialog.current!;
     element.showModal();
     return () => element.close();
   }, []);
-  const folders = useChats((state) => state.projectFolders);
-  const label = useProjectLabel();
-  const managed = new Set(
-    folders?.filter((folder) => folder.kind === "managed").map((folder) => folder.root),
-  );
-  const projectName = (root: string) => (managed.has(root) ? label(root) : basename(root));
-  const scratch = new Set(
-    folders?.filter((folder) => folder.kind === "scratch").map((folder) => folder.root),
-  );
-  // Only project the display and filter key. Navigation still uses the original thread ID.
-  const records = reports.map((row) =>
-    scratch.has(row.workspace) ? { ...row, workspace: "No Project" } : row,
-  );
-  const agents = useAgents((state) => state.all);
-  const [range, setRange] = useState<Range>("7d");
-  const [provider, setProvider] = useState("");
-  const [selected, setProject] = useState("");
-  const [metric, setMetric] = useState<Metric>("tokens");
-  const [preferredCurrency, setCurrency] = useState("");
-  const [time, setTime] = useState(Date.now);
   useEffect(() => {
-    const timer = setInterval(() => setTime(Date.now()), 60_000);
+    const timer = setInterval(() => setNow(Date.now()), 60000);
     function onKey(event: KeyboardEvent) {
       if (event.altKey || event.defaultPrevented || event.isComposing) return;
-      if (event.ctrlKey || event.metaKey) {
-        const selected = ranges[Number(event.code.replace("Digit", "")) - 1];
-        if (event.shiftKey && selected) {
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey) {
+        const next = ranges[Number(event.code.replace("Digit", "")) - 1];
+        if (next) {
           event.preventDefault();
-          setRange(selected);
+          setRange(next);
         }
-      } else if (!(event.target instanceof HTMLSelectElement)) {
-        if (event.key === "t") setMetric("tokens");
-        if (event.key === "c") setMetric("cost");
-        if (event.key === "l") setMetric("limits");
       }
     }
     window.addEventListener("keydown", onKey);
@@ -264,29 +287,18 @@ export function Usage({
       window.removeEventListener("keydown", onKey);
     };
   }, []);
-
-  const now = Math.max(time, records.at(-1)?.time ?? 0);
-  const { start } = period(range, now);
-  const projects = [...new Set(records.map((row) => row.workspace))].sort();
-  const project = projects.includes(selected) ? selected : "";
-  const filtered = records.filter(
-    (row) =>
-      row.time >= start &&
-      row.time <= now &&
-      (!project || row.workspace === project) &&
-      (!provider || row.provider === provider),
-  );
-  const currencies = [...new Set(filtered.flatMap((row) => (row.cost ? [row.cost.currency] : [])))];
-  const currency = currencies.includes(preferredCurrency)
-    ? preferredCurrency
-    : (currencies[0] ?? "");
-  const result = aggregate(filtered, range, now, metric, currency);
-  const context = metric === "limits";
-  const format = (value: number) =>
-    metric === "cost" ? currency + " " + amount.format(value) : number.format(value);
-
-  const cost = metric === "cost";
-  const providers = [...new Set([...agents.map((a) => a.id), ...records.map((r) => r.provider)])];
+  const providers = [
+    ...new Set([
+      ...records.map((r) => r.provider),
+      ...agents.filter((a) => a.enabled).map((a) => a.id),
+    ]),
+  ];
+  const provider = providers.includes(selected)
+    ? selected
+    : (providers.find((id) => records.findLast((r) => r.provider === id)?.meters.length) ??
+      providers[0]);
+  const color = provider ? providerColor(provider) : "var(--fg)";
+  const history = records.filter((r) => r.provider === provider);
   return (
     <dialog className="usage" ref={dialog} aria-labelledby="usage-heading" onCancel={onClose}>
       <header className="usage-header">
@@ -294,56 +306,27 @@ export function Usage({
           <h1 id="usage-heading" tabIndex={-1}>
             Usage
           </h1>
-          <span>/</span>
-          <Filter
-            name="Project"
-            label={project ? projectName(project) : "All projects"}
-            value={project}
-            onChange={setProject}
-          >
-            <option value="">All projects</option>
-            {projects.map((path) => (
-              <option key={path} value={path}>
-                {managed.has(path) ? label(path) : path}
-              </option>
-            ))}
-          </Filter>
-          <span>/</span>
-          <Filter
-            name="Provider"
-            label={provider ? providerName(provider) : "All providers"}
-            value={provider}
-            onChange={setProvider}
-          >
-            <option value="">All providers</option>
-            {providers.map((id) => (
-              <option key={id} value={id}>
-                {providerName(id)}
-              </option>
-            ))}
-          </Filter>
-        </div>
-        <div className="usage-controls">
-          <div className="usage-switch" role="radiogroup" aria-label="Date range">
-            {ranges.map((value) => (
-              <label key={value}>
-                <input
-                  type="radio"
-                  name="range"
-                  checked={range === value}
-                  onChange={() => setRange(value)}
-                />
-                {duration[value]}
+          {provider && (
+            <>
+              <span>/</span>
+              <label className="usage-filter">
+                <i style={{ background: color }} />
+                <span dir="auto">{providerName(provider)}</span>
+                <ChevronDown aria-hidden />
+                <select
+                  aria-label="Provider account"
+                  value={provider}
+                  onChange={(e) => select(e.target.value)}
+                >
+                  {providers.map((id) => (
+                    <option key={id} value={id}>
+                      {providerName(id)}
+                    </option>
+                  ))}
+                </select>
               </label>
-            ))}
-          </div>
-          <div className="usage-switch" role="group" aria-label="Usage metric">
-            {(["cost", "tokens", "limits"] as const).map((id) => (
-              <button key={id} aria-pressed={metric === id} onClick={() => setMetric(id)}>
-                {metrics[id]}
-              </button>
-            ))}
-          </div>
+            </>
+          )}
         </div>
         <div className="usage-actions">
           <button
@@ -361,107 +344,18 @@ export function Usage({
       </header>
       <main className="usage-scroll" aria-busy={loading}>
         <div className="usage-content">
-          {error && <p role="alert">Couldn’t load the latest usage. Refresh to try again.</p>}
+          {error && <p role="alert">Couldn’t load the latest limits. Refresh to try again.</p>}
           {loading && !records.length ? (
-            <p role="status">Loading usage…</p>
+            <p role="status">Loading limits…</p>
           ) : error && !records.length ? null : (
-            <>
-              {!context && result.reported > 0 && (
-                <div className="usage-overview">
-                  <div>
-                    <div className="usage-total prefs-counts">
-                      <strong>{format(result.total)}</strong>
-                      {cost && currencies.length > 1 && (
-                        <Filter
-                          name="Currency"
-                          value={currency}
-                          onChange={setCurrency}
-                          label={currency}
-                        >
-                          {currencies.map((code) => (
-                            <option key={code}>{code}</option>
-                          ))}
-                        </Filter>
-                      )}
-                    </div>
-                    <p>
-                      {result.rows.length} {result.rows.length === 1 ? "thread" : "threads"} ·{" "}
-                      {cost ? "Reported cost" : "Total tokens"}
-                    </p>
-                    {result.providers.map(({ id, total, threads: group }) => (
-                      <div className="usage-provider" key={id}>
-                        <div>
-                          <i style={{ background: providerColor(id) }} />
-                          <span>{providerName(id)}</span>
-                          <small>
-                            {group.size} {group.size === 1 ? "thread" : "threads"}
-                          </small>
-                          <strong>{format(total)}</strong>
-                        </div>
-                        {!!result.total && (
-                          <p>
-                            {percent.format(total / result.total)} of {cost ? "cost" : "tokens"}
-                          </p>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  <UsageChart
-                    key={range}
-                    bins={result.bins}
-                    providers={result.providers}
-                    format={format}
-                    cost={cost}
-                  />
-                </div>
-              )}
-              {!context && (
-                <Totals
-                  records={
-                    cost ? filtered.filter((row) => row.cost?.currency === currency) : filtered
-                  }
-                />
-              )}
-              {!result.rows.length ? (
-                <div className="usage-empty" role="status">
-                  <ChartNoAxesColumn />
-                  <strong>
-                    {!records.length
-                      ? "No usage reports yet"
-                      : !filtered.length
-                        ? "No reports match these filters"
-                        : context
-                          ? "Context size unavailable"
-                          : metric === "cost"
-                            ? "No costs reported"
-                            : "No token totals reported"}
-                  </strong>
-                  <p>
-                    {!records.length
-                      ? "Usage appears when an agent reports it after a turn."
-                      : !filtered.length
-                        ? "Try another time range, project or agent."
-                        : "Some agents omit this information. Missing reports are excluded from totals."}
-                  </p>
-                </div>
-              ) : (
-                <Breakdown
-                  projectName={projectName}
-                  result={result}
-                  metric={metric}
-                  threads={threads}
-                  onThread={onThread}
-                  format={format}
-                />
-              )}
-              {!context && !!result.reported && (
-                <p className="usage-coverage">
-                  {result.reported} of {result.turns} usage reports include{" "}
-                  {cost ? "cost in " + currency : "a token total"}.{" "}
-                  {cost && "Reported costs may be estimates. "}Times use your local clock.
-                </p>
-              )}
-            </>
+            <AccountLimits
+              key={provider}
+              records={history}
+              color={color}
+              now={Math.max(now, history.at(-1)?.time ?? 0)}
+              range={range}
+              onRange={setRange}
+            />
           )}
         </div>
       </main>

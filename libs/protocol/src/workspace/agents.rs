@@ -21,6 +21,36 @@ pub fn agent_of(provider: &str) -> &str {
         .map_or(provider, |(agent, _)| agent)
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub enum LimitStatus {
+    Unavailable,
+    Exhausted,
+    Warning,
+}
+
+/// One numeric account allowance. Never include agent metadata, URLs or login details.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct LimitMeter {
+    pub pool: String,
+    pub id: String,
+    pub label: String,
+    pub status: Option<LimitStatus>,
+    pub percent: Option<f64>,
+    pub remaining: Option<f64>,
+    pub unit: Option<String>,
+    pub resets_at: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, TS)]
+pub struct LimitSnapshot {
+    pub provider: String,
+    #[ts(type = "number")]
+    pub time: u64,
+    pub meters: Vec<LimitMeter>,
+}
+
 /// Sent on request, never to a paired phone. The sign-in label can name a person.
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]

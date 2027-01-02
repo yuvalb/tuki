@@ -85,9 +85,12 @@ export const Preferences = meta.story({
   },
 });
 export const UsageHistory = meta.story({
+  beforeEach() {
+    Object.assign(window.tuki.remote, { request: fn(async () => []) });
+  },
   render: () => <PreferencesPage page="usage" onClose={noop} onPage={noop} />,
   play: async ({ canvas }) => {
-    await expect(await canvas.findByText("No usage reports yet")).toBeVisible();
+    await expect(await canvas.findByText("Limits unavailable")).toBeVisible();
   },
 });
 export const AgentRegistry = meta.story({

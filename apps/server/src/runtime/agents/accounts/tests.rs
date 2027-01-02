@@ -1,5 +1,64 @@
 use super::*;
 
+#[tokio::test]
+async fn limits_follow_sign_in_across_roots_without_exposing_account_data() -> Result<()> {
+    use crate::storage::{Operation::UsageLimits, Store, sqlite::Sqlite};
+    let mut data = Data::default();
+    let store = Store::new(Sqlite::open(Path::new(":memory:"))?);
+    let history = || store.run(UsageLimits { start: 0 });
+    let marker = format!("{}{}", crate::runtime::agent_tools::secrets::PREFIX, uuid());
+    data.update_account(
+        &store,
+        "agent".into(),
+        "one".into(),
+        json!({"limitOwner":"first","meters":[{"percent":34,"label":marker}]}),
+        None,
+    )
+    .await?;
+    data.update_account(
+        &store,
+        "agent".into(),
+        "two".into(),
+        json!({"meters":[]}),
+        None,
+    )
+    .await?;
+    let saved = history().await?;
+    assert_eq!(saved[0]["meters"][0]["percent"], 34);
+    assert_eq!(saved[0]["meters"][0]["label"], "[credential hidden]");
+    assert!(!saved.to_string().contains("first"));
+    data.update_account(
+        &store,
+        "agent".into(),
+        "two".into(),
+        json!({"state":"unknown","limitOwner":null}),
+        None,
+    )
+    .await?;
+    assert_eq!(history().await?, saved);
+    data.update_account(
+        &store,
+        "agent".into(),
+        "three".into(),
+        json!({"limitOwner":"second","meters":[{"percent":0}]}),
+        None,
+    )
+    .await?;
+    let after = history().await?;
+    assert_eq!(after.as_array().unwrap().len(), 1);
+    assert_eq!(after[0]["meters"][0]["percent"], 0);
+    data.update_account(
+        &store,
+        "agent".into(),
+        "one".into(),
+        json!({"limitOwner":"signed-out","meters":[{"percent":77}]}),
+        None,
+    )
+    .await?;
+    assert_eq!(history().await?, json!([]));
+    Ok(())
+}
+
 #[test]
 fn account_previews_match_exact_installations_and_keep_native_contexts_separate() {
     for id in [

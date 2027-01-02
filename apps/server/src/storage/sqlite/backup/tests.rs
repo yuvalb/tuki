@@ -127,6 +127,8 @@ fn legacy() -> Result<(Fixture, Sqlite, String)> {
         agent: json!({"command":["forbidden-adapter"],"enabled":true}),
     })?;
     db.execute(SaveAccount {
+        meters: None,
+        changed: false,
         provider: "claude".into(),
         root: root.clone(),
         account: json!({"token":"forbidden-auth"}),

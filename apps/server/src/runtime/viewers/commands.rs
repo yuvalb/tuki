@@ -845,6 +845,14 @@ impl Hub {
             Cmd::Account { input, operation } => {
                 Reply::Account(terminal::account(self, v, &input, operation).await?)
             }
+            Cmd::UsageLimits => {
+                let start = crate::runtime::now().saturating_sub(90 * 86_400_000);
+                Reply::UsageLimits(serde_json::from_value(
+                    store
+                        .run(crate::storage::Operation::UsageLimits { start })
+                        .await?,
+                )?)
+            }
             Cmd::Usage { start } => Reply::Usage(store.run(Usage { start }).await?),
             Cmd::Browser => Reply::Browser(format!(
                 "{}/browser?token={}",

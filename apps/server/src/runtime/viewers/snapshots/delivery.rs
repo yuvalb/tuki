@@ -69,6 +69,40 @@ fn hub(count: usize, rows: usize) -> Arc<Hub> {
     })
 }
 
+#[tokio::test]
+async fn late_limits_cannot_replace_the_new_sign_in() {
+    use crate::storage::Operation::UsageLimits;
+    use tuki_protocol::ServerMessage;
+    let hub = hub(2, 0);
+    for thread in hub.data.lock().await.threads.values_mut() {
+        thread.live = Some(mpsc::channel(1).0);
+    }
+    let sign_in = |name: &str| ServerMessage::AccountState {
+        state: "authenticated".into(),
+        limit_owner: Some(name.into()),
+    };
+    let quota = |value| {
+        serde_json::from_value(json!({"type":"quota","lines":[],"meters":[{"pool":"plan","id":"week","label":"Weekly","percent":value}]})).unwrap()
+    };
+    hub.receive("0", 0, sign_in("first")).await.unwrap();
+    hub.receive("0", 0, quota(35)).await.unwrap();
+    hub.receive("1", 0, sign_in("second")).await.unwrap();
+    hub.receive("1", 0, quota(8)).await.unwrap();
+    hub.receive("0", 0, sign_in("first")).await.unwrap();
+    hub.receive("0", 0, quota(98)).await.unwrap();
+    let history = || hub.store.run(UsageLimits { start: 0 });
+    assert_eq!(history().await.unwrap()[0]["meters"][0]["percent"], 8.0);
+    hub.data
+        .lock()
+        .await
+        .threads
+        .get_mut("0")
+        .unwrap()
+        .generation += 1;
+    hub.receive("0", 1, quota(12)).await.unwrap();
+    assert_eq!(history().await.unwrap()[0]["meters"][0]["percent"], 12.0);
+}
+
 fn viewer(role: ViewerRole) -> Viewer {
     Viewer::new(role, mpsc::channel(1).0, "0".into(), None)
 }

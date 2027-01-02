@@ -1,25 +1,21 @@
 ---
-title: "Usage and costs"
+title: "Usage limits"
 sidebar:
   label: "Usage"
-description: "Choose the Usage chart icon at the bottom of the left sidebar or press Ctrl+U to see token use, reported costs and conversation limits."
+description: "Check how much of your account allowance you’ve used and when the provider expects it to reset."
 ---
 
 import GuideShot from "../../../components/GuideShot.astro";
 
-## Find a busy thread
+## Check account limits
 
-Filter by date, project or provider. Choose **No Project** to see all conversations started outside a project. Under **Breakdown**, use **Hour** or **Day** to find a spike. Switch to **Thread** and select a conversation to open it.
+Choose **Usage** at the bottom of the sidebar or press **Ctrl+U**. Pick an account at the top. Each meter shows the latest allowance the agent reported. Reset times use your local clock. When the time passes, the last reading stays visible until the agent reports again.
 
-Each line connects one provider’s reports. A short horizontal mark means the provider reported only once. Point at the chart or focus it and use the arrow keys to check a day or hour. **No report** means there’s no measured value for that period, even if a line passes through it. Only reported values count toward totals.
+<GuideShot src="/images/usage.png" width={1588} height={972} alt="Weekly and five-hour limits with reset times and a seven-day graph of the weekly allowance" />
 
-<GuideShot src="/images/usage.png" width={1588} height={1528} alt="Usage by thread for the past seven days" />
+Choose a limit above the graph, then a time range. Point at the graph or focus it and use the arrow keys. The colored line shows the last reading each hour or day. A dot marks an isolated reading. A colored line at zero means the agent reported zero. The gray baseline with **No report** means the reading is unknown.
 
-## Check costs
-
-Choose **Cost** and a currency. Some agents leave costs out. Check your provider's bill for the full amount. Usage leaves out [suggestions from a model you picked](/guides/prompts#choose-where-suggestions-come-from).
-
-Missing data? Clear the filters, widen the date range and select **Refresh usage**. Deleting a thread removes its local reports. If a thread shows costs but no tokens, try [updating its agent](/agents/registry#update-a-registry-agent). Older versions can report tokens in a way Tuki no longer reads.
+**Refresh usage** reloads reports saved on this computer. Tuki keeps the latest account reading per hour for up to 90 days. Earlier conversations can’t supply missing readings. To check for a fresh report, open **Thread menu → Agent account**. Some agents don’t report subscription limits or reset times. If you use [several accounts](/agents/models#use-more-than-one-account), check each separately.
 
 ## Resume after a usage limit
 
@@ -39,6 +35,4 @@ On a paired phone, you can resume, cancel or dismiss. Change models on your comp
 
 ## Check the context window
 
-**Limits** shows how much of the conversation the agent can still keep in view. If you're near the limit, [start a fresh thread with a summary](/guides/handoffs).
-
-For subscription credits and reset times, check **Thread menu → Agent account**. If you use [several accounts](/agents/models#use-more-than-one-account), each one appears as its own provider.
+The context window is how much of a conversation the agent can keep in view. If a long conversation is near that limit, [start a fresh thread with a summary](/guides/handoffs). This leaves the account’s usage unchanged.

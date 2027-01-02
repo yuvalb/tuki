@@ -45,7 +45,61 @@ test("preview login questions are scoped to their account dialog and answered on
   assert.equal(result.state, "authenticated / Work (active)");
   assert.ok(result.quota[0]);
   assert.match(result.quota[0], /89%/);
+  const history = await request({ type: "usageLimits" });
+  const last = history.findLast((row) => row.provider === "codex");
+  assert.ok(last && last.time > 0);
+  assert.deepEqual(last.meters, [
+    {
+      pool: "work",
+      id: "requests",
+      label: "work · requests",
+      status: null,
+      percent: 89,
+      remaining: null,
+      unit: null,
+      resetsAt: null,
+    },
+  ]);
+  assert.deepEqual(Object.keys(last).sort(), ["meters", "provider", "time"]);
   await assert.rejects(account(input, response), /expired/);
+});
+
+test("signing out in a second viewer expires a pending login and its quota", async () => {
+  const { root } = await request({ type: "projects" });
+  const input = {
+    workspace: root,
+    id: crypto.randomUUID(),
+    browserAccess: false,
+    provider: "codex",
+  };
+  const question = await request({
+    type: "account",
+    input,
+    operation: { type: "account", method: "test", logout: false },
+  });
+  assert.equal(question.type, "question");
+  const other = await connect();
+  const logout = await other.request({
+    type: "account",
+    input: { ...input, id: crypto.randomUUID() },
+    operation: { type: "account", method: null, logout: true },
+  });
+  assert.equal(logout.type, "account");
+  assert.equal(logout.state, "unauthenticated");
+  await assert.rejects(
+    request({
+      type: "account",
+      input,
+      operation: {
+        type: "answer",
+        requestId: question.requestId,
+        action: "accept",
+        content: JSON.stringify({ name: "Work" }),
+      },
+    }),
+    /expired/,
+  );
+  assert.ok(!(await request({ type: "usageLimits" })).some((row) => row.provider === "codex"));
 });
 
 // Read every profile file. Only a file that has since disappeared or the server's

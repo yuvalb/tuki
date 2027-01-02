@@ -25,8 +25,8 @@ import { AgentAccess, IdleAgents } from "./AgentAccess";
 import { Agents } from "./Agents";
 import type { Page } from "../app/Navigation";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import type { UsageRecord } from "../chat/history";
-import { useChats, useChatActions } from "../chat/store";
+import type { LimitSnapshot } from "@tuki/protocol";
+import { useChats } from "../chat/store";
 import { KeyboardShortcuts } from "./KeyboardShortcuts";
 import { Settings } from "./Settings";
 import { Usage } from "./Usage";
@@ -40,25 +40,18 @@ type Props = {
   beforePageChange?: Ref<(proceed: () => void) => void>;
   onClose: () => void;
   returnTo?: string;
-  onChat?: () => void;
 };
 
-function UsageHistory({ onClose, onChat }: Pick<Props, "onClose" | "onChat">) {
+function UsageHistory({ onClose }: Pick<Props, "onClose">) {
   const host = useHost();
-  const { selectThread } = useChatActions();
-  const threads = useChats((state) => state.threads);
-  const [records, setRecords] = useState<UsageRecord[]>();
+  const [records, setRecords] = useState<LimitSnapshot[]>();
   const [error, setError] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   useEffect(() => {
-    // Use the time index so opening Usage never reads transcripts or media.
-    const start = new Date();
-    start.setDate(start.getDate() - 89);
-    start.setHours(0, 0, 0, 0);
     let active = true;
     void host.platform.remote
-      .usage(+start)
+      .request({ type: "usageLimits" })
       .then((result) => {
         if (active) setRecords(result);
       })
@@ -83,12 +76,6 @@ function UsageHistory({ onClose, onChat }: Pick<Props, "onClose" | "onChat">) {
         setRefresh((n) => n + 1);
       }}
       onClose={onClose}
-      threads={threads}
-      onThread={(id) => {
-        onClose();
-        onChat?.();
-        void selectThread(id);
-      }}
     />
   );
 }
@@ -240,7 +227,6 @@ export function PreferencesPage({
   onPage,
   onClose,
   returnTo,
-  onChat,
   project,
   beforePageChange,
 }: Props) {
@@ -315,7 +301,7 @@ export function PreferencesPage({
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, [onClose, page, query, modal]);
-  if (page === "usage") return <UsageHistory onClose={onClose} onChat={onChat} />;
+  if (page === "usage") return <UsageHistory onClose={onClose} />;
   const results = words
     ? settingsIndex.filter(({ page, target, text }) => {
         if (

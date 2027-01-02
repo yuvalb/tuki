@@ -66,6 +66,27 @@ pub(super) fn revoke_uncertain<T>(listed: &mut HashMap<String, T>, result: &Serv
     }
 }
 
+// Only the runtime uses this marker. A changed plan description or missing
+// status must not discard the last verified account's measurements.
+pub(super) fn limit_owner(state: &acp::AuthState, accounts: &[acp::AuthAccount]) -> Option<String> {
+    use base64::prelude::{BASE64_STANDARD, Engine as _};
+    use sha2::{Digest, Sha256};
+    match state {
+        acp::AuthState::Unauthenticated => Some("signed-out".into()),
+        acp::AuthState::Authenticated => {
+            let mut ids: Vec<_> = accounts
+                .iter()
+                .filter(|a| a.active != Some(false))
+                .map(|a| a.email.as_ref().unwrap_or(&a.label))
+                .collect();
+            ids.sort();
+            (!ids.is_empty())
+                .then(|| BASE64_STANDARD.encode(Sha256::digest(serde_json::to_vec(&ids).unwrap())))
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn account_label(state: acp::AuthState, accounts: Vec<acp::AuthAccount>) -> String {
     let mut lines = vec![wire_name(state)];
     for account in accounts {
@@ -121,21 +142,29 @@ pub(super) async fn account(
         }
         cx.request(acp::AuthenticateRequest::new(method)).await?;
     }
+    let mut owner = None;
     let state = if capabilities.auth.status.is_some() {
         let status = cx.request(acp::AuthStatusRequest::new()).await?;
+        owner = limit_owner(&status.state, &status.accounts);
         account_label(status.state, status.accounts)
     } else {
         "status_unavailable".into()
     };
-    let quota = if capabilities.quota.is_some() && !logout {
+    let (quota, meters) = if capabilities.quota.is_some() && !logout {
         match cx.request(acp::QuotaStatusRequest::new()).await {
-            Ok(response) => quota_lines(response.pools),
-            Err(_) => vec!["Quota unavailable".into()],
+            Ok(response) => quota_report(response.pools),
+            Err(_) => (vec!["Quota unavailable".into()], vec![]),
         }
     } else {
-        vec![]
+        Default::default()
     };
     Ok(ServerMessage::Account {
+        limit_owner: if logout {
+            Some("signed-out".into())
+        } else {
+            owner
+        },
+        meters: Some(meters),
         terminals,
         quota,
         state,
@@ -354,7 +383,86 @@ pub(super) async fn manage(
         _ => return Err(Error::invalid_params()),
     })
 }
-pub(super) fn quota_lines(pools: Vec<acp::QuotaPool>) -> Vec<String> {
+pub(super) fn quota_report(
+    pools: Vec<acp::QuotaPool>,
+) -> (Vec<String>, Vec<tuki_protocol::LimitMeter>) {
+    use tuki_protocol::LimitStatus;
+    let mut meters = vec![];
+    for pool in &pools {
+        if meters.len() >= 32 {
+            break;
+        }
+        let pool_id = pool.pool_id.to_string();
+        if pool_id.len() > 128 {
+            continue;
+        }
+        let pool_name = pool.label.as_ref().unwrap_or(&pool_id);
+        let status = match pool.state.as_ref() {
+            None | Some(acp::QuotaPoolState::Available) => None,
+            Some(acp::QuotaPoolState::Exhausted) => Some(LimitStatus::Exhausted),
+            _ => Some(LimitStatus::Unavailable),
+        };
+        if pool.meters.is_empty() || status == Some(LimitStatus::Unavailable) {
+            meters.push(tuki_protocol::LimitMeter {
+                pool: pool_id.clone(),
+                id: String::new(),
+                label: pool_name.chars().take(100).collect(),
+                status,
+                percent: None,
+                remaining: None,
+                unit: None,
+                resets_at: None,
+            });
+            continue;
+        }
+        for meter in &pool.meters {
+            if meters.len() == 32 {
+                break;
+            }
+            let percent = meter
+                .used_percent
+                .or_else(|| {
+                    let limit = meter.limit.filter(|n| *n > 0.)?;
+                    let used = meter
+                        .used
+                        .or_else(|| meter.remaining.map(|left| limit - left))?;
+                    Some(used / limit * 100.)
+                })
+                .filter(|n| n.is_finite() && *n >= 0.);
+            let id = meter.meter_id.to_string();
+            if id.len() > 128 {
+                continue;
+            }
+            let label = meter
+                .label
+                .as_ref()
+                .or(meter.window.as_ref())
+                .unwrap_or(&id);
+            let status = status.clone().or(match meter.status.as_ref() {
+                Some(acp::QuotaMeterStatus::Exceeded) => Some(LimitStatus::Exhausted),
+                Some(acp::QuotaMeterStatus::Warning) => Some(LimitStatus::Warning),
+                _ => None,
+            });
+            meters.push(tuki_protocol::LimitMeter {
+                pool: pool_id.clone(),
+                id: id.clone(),
+                label: if pool_name == label {
+                    label.chars().take(100).collect()
+                } else {
+                    format!("{pool_name} · {label}").chars().take(100).collect()
+                },
+                status,
+                percent,
+                remaining: meter.remaining,
+                unit: meter.unit.clone().filter(|u| u.len() <= 32),
+                resets_at: meter.resets_at.clone().filter(|t| t.len() <= 48),
+            });
+        }
+    }
+    (quota_lines(pools), meters)
+}
+
+fn quota_lines(pools: Vec<acp::QuotaPool>) -> Vec<String> {
     let mut lines = Vec::new();
     for pool in pools {
         let mut name = pool.label.unwrap_or_else(|| pool.pool_id.to_string());
@@ -419,6 +527,45 @@ mod tests {
                 uncertain: true,
             })
         );
+    }
+
+    #[test]
+    fn limits_keep_zero_unknown_and_unavailable_distinct() {
+        let pools=serde_json::from_value(serde_json::json!([
+            {"poolId":"one","meters":[
+                {"meterId":"zero","usedPercent":0,"resetsAt":"2026-01-01T12:00:00Z"},
+                {"meterId":"balance","remaining":12,"limit":16},
+                {"meterId":"unknown","used":0,"limit":0},
+                {"meterId":"over","used":12,"limit":10,"status":"exceeded"}
+            ]},
+            {"poolId":"offline","state":"unavailable","meters":[{"meterId":"ignored","usedPercent":0}]},
+            {"poolId":"unsupported","state":"_future","meters":[]},
+            {"poolId":"done","state":"exhausted","meters":[]}
+        ])).unwrap();
+        let (_, meters) = quota_report(pools);
+        assert_eq!(
+            meters.iter().map(|m| m.percent).collect::<Vec<_>>(),
+            [Some(0.), Some(25.), None, Some(120.), None, None, None]
+        );
+        assert_eq!(meters[0].resets_at.as_deref(), Some("2026-01-01T12:00:00Z"));
+        use tuki_protocol::LimitStatus;
+        for i in [4, 5] {
+            assert_eq!(meters[i].status, Some(LimitStatus::Unavailable));
+        }
+        for i in [3, 6] {
+            assert_eq!(meters[i].status, Some(LimitStatus::Exhausted));
+        }
+        let owner = |description| {
+            limit_owner(
+                &acp::AuthState::Authenticated,
+                &[serde_json::from_value(
+                    serde_json::json!({"label":"Work","description":description}),
+                )
+                .unwrap()],
+            )
+        };
+        assert_eq!(owner("First"), owner("Changed"));
+        assert_eq!(limit_owner(&acp::AuthState::Unknown, &[]), None);
     }
 
     #[test]

@@ -1111,6 +1111,23 @@ for await (const line of createInterface({ input: process.stdin })) {
       if (result.isError) throw new Error(toolText(result));
       say("Map published");
     } else if (text === "visual") {
+      send({
+        method: "quota/status_update",
+        params: {
+          pools: [
+            {
+              poolId: "plan",
+              meters: [
+                {
+                  meterId: "weekly",
+                  usedPercent: 35,
+                  resetsAt: new Date(Date.now() + 7200000).toISOString(),
+                },
+              ],
+            },
+          ],
+        },
+      });
       const result = await tools.callTool({
         name: "html_preview",
         arguments: { html: visual, title: "Build report" },

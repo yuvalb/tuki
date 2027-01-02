@@ -107,7 +107,7 @@ While the catalog loaded, a query could leave a suggested icon selected. Enter p
 
 ## Usage charts
 
-Treat a missing report and a reported zero separately. Joining both to the baseline made quiet intervals look like measured drops. Connect each provider's reports with a curve that stays within the reported values and stops at the first and last reports. Show a single report as a short horizontal mark. Keep interpolated values out of totals, tooltips and keyboard readouts. Check the Tokens, Missing reports and Hourly chart stories.
+Keep the zero reference visible across the entire selected period. A chart that stopped at the outer reports looked cut off. Draw the account color at zero only for reported zeroes. Keep gaps out of the measured path, mark isolated readings and say **No report** in pointer and keyboard readouts. Verify the Zero, Empty range, Single report and Missing reports [stories](../../../libs/client/src/preferences/Usage.stories.tsx). Account meters replace previous values. Never add them like turn counts or reset them on the local clock.
 
 ## Verify the interaction
 

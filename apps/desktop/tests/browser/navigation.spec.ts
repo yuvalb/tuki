@@ -32,7 +32,13 @@ test("agent previews, offline inline scripts, saved visual, Markdown and usage",
   await button("Close panel").click();
   await page.keyboard.press("Control+u");
   await expect(page.getByRole("heading", { name: "Usage", exact: true })).toBeVisible();
-  await expect(page.locator(".prefs-counts").getByText("100", { exact: true })).toBeVisible();
+  await expect(page.getByText("35% used", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Resets in/)).toBeVisible();
+  await expect(page.getByRole("slider", { name: "Explore limit by time" })).toHaveAttribute(
+    "aria-valuetext",
+    /35% used/,
+  );
+  await expect(page.getByRole("dialog", { name: "Usage" }).getByRole("table")).toHaveCount(0);
   await button("Close usage").hover();
   const hint = page.locator("dialog[open]").getByRole("tooltip");
   await expect(hint).toHaveText("Close usage (Esc)");

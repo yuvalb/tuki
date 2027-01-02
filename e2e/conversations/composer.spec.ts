@@ -73,7 +73,7 @@ test("collapsing a long queue is local and preserves delivery order", async ({
   }
 });
 
-test("No Project groups separate scratch folders in Usage", async ({ workspace, page: web }) => {
+test("Usage stays account scoped across projects and viewers", async ({ workspace, page: web }) => {
   const desktop = await workspace.open(peer);
   await input(desktop).fill("Project neighbor");
   await input(desktop).press("Enter");
@@ -87,11 +87,10 @@ test("No Project groups separate scratch folders in Usage", async ({ workspace, 
   }
   for (const page of [desktop, web]) {
     await page.keyboard.press("Control+u");
-    const project = page.getByRole("combobox", { name: "Project", exact: true });
-    await expect(project.locator("option")).toHaveCount(3);
-    await expect(page.locator(".usage-thread")).toHaveCount(3);
-    await project.selectOption({ label: "No Project" });
-    await expect(page.locator(".usage-thread small")).toHaveText([/^No Project/, /^No Project/]);
+    const usage = page.getByRole("dialog", { name: "Usage" });
+    await expect(usage.getByText("Limits unavailable")).toBeVisible();
+    await expect(usage.getByRole("table")).toHaveCount(0);
+    await expect(usage.getByText(/Project neighbor|First note|Another note/)).toHaveCount(0);
     await page.keyboard.press("Escape");
     await page.keyboard.press("Control+,");
     await page.getByRole("button", { name: "General", exact: true }).click();

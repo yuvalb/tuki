@@ -561,9 +561,11 @@ pub(super) async fn run(
         )
         .on_receive_notification(
             async move |n: v::AuthStatusUpdateNotification, _cx: ConnectionTo<Agent>| {
-                let state =
-                    super::management::account_label(convert(n.state)?, convert(n.accounts)?);
-                auth.send(Event::Message(Msg::AccountState { state }))
+                let state=convert(n.state)?;
+                let accounts:Vec<_>=convert(n.accounts)?;
+                let limit_owner=super::management::limit_owner(&state,&accounts);
+                let state=super::management::account_label(state,accounts);
+                auth.send(Event::Message(Msg::AccountState { state, limit_owner }))
                     .await
                     .map_err(Error::into_internal_error)
             },
@@ -571,9 +573,9 @@ pub(super) async fn run(
         )
         .on_receive_notification(
             async move |n: v::QuotaStatusUpdateNotification, _cx: ConnectionTo<Agent>| {
-                let lines = super::management::quota_lines(convert(n.pools)?);
+                let (lines, meters) = super::management::quota_report(convert(n.pools)?);
                 quota
-                    .send(Event::Message(Msg::Quota { lines }))
+                    .send(Event::Message(Msg::Quota { lines, meters: Some(meters) }))
                     .await
                     .map_err(Error::into_internal_error)
             },

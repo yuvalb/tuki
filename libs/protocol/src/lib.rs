@@ -377,11 +377,17 @@ pub enum ServerMessage {
         can_title: bool,
     },
     Account {
+        #[serde(skip)]
+        #[ts(skip)]
+        limit_owner: Option<String>,
         state: String,
         methods: Vec<ConfigChoice>,
         terminals: Vec<TerminalLogin>,
         can_logout: bool,
         quota: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        meters: Option<Vec<LimitMeter>>,
     },
     Cursor {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -462,10 +468,16 @@ pub enum ServerMessage {
         providers: String,
     },
     AccountState {
+        #[serde(skip)]
+        #[ts(skip)]
+        limit_owner: Option<String>,
         state: String,
     },
     Quota {
         lines: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        meters: Option<Vec<LimitMeter>>,
     },
     Suggestions {
         attachments: Vec<Vec<PromptImage>>,

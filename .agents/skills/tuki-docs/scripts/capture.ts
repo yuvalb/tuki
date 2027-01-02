@@ -621,7 +621,7 @@ const fixtures: Record<string, Fixture> = {
     width: 760,
   },
   usage: {
-    story: "preferences-usage--tokens",
+    story: "preferences-usage--limits",
     crop: ".usage",
     width: 850,
     height: 820,

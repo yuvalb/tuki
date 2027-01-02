@@ -150,28 +150,84 @@ struct Data {
     agent_accounts: std::collections::BTreeMap<String, accounts::AgentAccount>,
 }
 impl Data {
+    fn last_owner(&self, provider: &str) -> Option<&Value> {
+        self.accounts
+            .iter()
+            .filter(|((key, _), a)| key == provider && a["limitOwner"].is_string())
+            .map(|(_, a)| a)
+            .max_by_key(|a| a["ownerSince"].as_u64())
+    }
+    fn account_revision(&self, provider: &str) -> (Value, Option<u64>) {
+        (
+            self.provider_revision(provider),
+            self.last_owner(provider)
+                .and_then(|a| a["ownerSince"].as_u64()),
+        )
+    }
     async fn update_account(
         &mut self,
         store: &Store,
         provider: String,
         root: String,
-        patch: Value,
+        mut patch: Value,
+        source: Option<&str>,
     ) -> Result<()> {
         if self.provider_revision(&provider) == "removed" {
             return Ok(());
         }
+        agent_tools::secrets::redact(&mut patch);
+        let time = now();
+        let owner = patch
+            .as_object_mut()
+            .and_then(|map| map.remove("limitOwner"))
+            .filter(Value::is_string);
+        let signed_out = owner.as_ref().is_some_and(|id| id == "signed-out");
+        let mut since = time;
+        let changed = owner.as_ref().is_some_and(|id| {
+            let last = self.last_owner(&provider);
+            let changed = signed_out || last.is_some_and(|a| a["limitOwner"] != *id);
+            // Preserve parallel requests for the same owner. A switch, even within
+            // the same millisecond, invalidates replies from the prior sign-in.
+            if let Some(prior) = last.and_then(|a| a["ownerSince"].as_u64()) {
+                since = if changed {
+                    time.max(prior.saturating_add(1))
+                } else {
+                    prior
+                };
+            }
+            changed
+        });
+        let meters = patch.as_object_mut().and_then(|map| map.remove("meters"));
         let key = (provider, root);
         let mut account = self.accounts.get(&key).cloned().unwrap_or_default();
         merge(&mut account, &patch);
-        account["checked"] = json!(now());
+        if let Some(id) = owner {
+            account["limitOwner"] = id;
+            account["ownerSince"] = json!(since);
+        }
+        account["checked"] = json!(time);
         store
             .run(SaveAccount {
                 provider: key.0.clone(),
                 root: key.1.clone(),
                 account: account.clone(),
+                meters: meters.filter(|_| !signed_out),
+                changed,
             })
             .await?;
         let provider = key.0.clone();
+        if changed {
+            // Quota notifications carry no account identity. Other live sessions
+            // may still report for the previous sign-in until they reconnect.
+            for (id, thread) in &mut self.threads {
+                if thread.meta.provider == provider
+                    && thread.live.is_some()
+                    && (source != Some(id.as_str()) || signed_out)
+                {
+                    thread.previous_account_generation = Some(thread.generation);
+                }
+            }
+        }
         self.accounts.insert(key, account);
         // A usage report keeps the last known state without confirming it.
         match patch["state"].as_str() {
@@ -387,15 +443,20 @@ impl Hub {
             || (t.chat.status == tuki_protocol::ThreadStatus::Rewinding
                 && matches!(&event, Event::Error { .. }));
         let account = match &event {
-            Event::AccountState { state } => Some(json!({"state":state})),
-            Event::Quota { lines } => Some(json!({"quota":lines})),
+            Event::AccountState { state, limit_owner } => {
+                Some(json!({"state":state,"limitOwner":limit_owner}))
+            }
+            Event::Quota { lines, meters } => Some(json!({"quota":lines,"meters":meters})),
             _ => None,
         };
-        if let Some(mut patch) = account {
-            agent_tools::secrets::redact(&mut patch);
+        if let Some(patch) = account {
+            if t.previous_account_generation == Some(generation) {
+                return Ok(());
+            }
             let provider = t.meta.provider.clone();
             let root = t.meta.workspace.clone();
-            d.update_account(&self.store, provider, root, patch).await?;
+            d.update_account(&self.store, provider, root, patch, Some(id))
+                .await?;
         } else if let Some(child) = t.receive(&self.store, event).await? {
             let root = t.meta.workspace.clone();
             let provider = child["provider"]

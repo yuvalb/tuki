@@ -815,15 +815,12 @@ export async function checkStoryResult(page: Page, id: string) {
     case "preferences-usage--missing-reports": {
       const slider = page.getByRole("slider");
       await expect(slider).toHaveAttribute("aria-valuetext", /No report/);
-      await expect(page.locator(".usage-lines path[stroke]")).toHaveAttribute(
-        "d",
-        /^M0 100 C[^C]+ 25 0 C[^C]+ 75 [\d.]+$/,
-      );
-      await expect(page.locator('.usage-lines path[fill^="url"]')).toHaveCount(1);
+      await expect(page.locator(".usage-lines path").first()).toHaveAttribute("d", "M0 100H100");
+      await expect(page.locator(".usage-point")).toHaveCount(1);
       await slider.press("ArrowRight");
       const tooltip = page.locator(".usage-cursor output");
       await expect(tooltip).toBeVisible();
-      await expect(tooltip).toHaveText(/, 2$/);
+      await expect(tooltip).toHaveText(/, 37% used$/);
       await slider.press("ArrowLeft");
       await expect(tooltip).toHaveText(/No report$/);
       return slider.blur();
