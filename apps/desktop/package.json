@@ -34,7 +34,7 @@
     "@fugood/node-whisper-win32-x64-vulkan": "1.2.0-rc.3"
   },
   "devDependencies": {
-    "@electron/osx-sign": "2.7.2",
+    "@electron/osx-sign": "2.7.3",
     "@playwright/test": "1.66.1",
     "@tuki/client": "workspace:*",
     "@tuki/protocol": "workspace:*",
@@ -43,22 +43,22 @@
     "@types/pngjs": "6.0.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@types/semver": "7.7.1",
-    "@vitejs/plugin-react": "6.3.1",
+    "@types/semver": "7.8.0",
+    "@vitejs/plugin-react": "6.4.0",
     "axe-core": "4.14.1",
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "electron-vite": "6.0.0",
     "nyc": "18.0.0",
-    "oxlint": "1.98.0",
+    "oxlint": "1.100.0",
     "pixelmatch": "8.0.0",
     "pngjs": "7.0.0",
     "prettier": "3.10.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "storybook": "11.0.7",
+    "storybook": "11.1.2",
     "typescript": "7.0.2",
-    "vite": "8.4.5",
+    "vite": "8.4.6",
     "zod": "4.6.7"
   }
 }

@@ -10,7 +10,7 @@
     "@tuki/protocol": "workspace:*",
     "@types/node": "26.6.12",
     "@types/ws": "8.18.2",
-    "oxlint": "1.98.0",
+    "oxlint": "1.100.0",
     "prettier": "3.10.3",
     "typescript": "7.0.2",
     "ws": "8.23.4"
