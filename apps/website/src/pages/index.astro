@@ -50,7 +50,7 @@ const description = "Tuki brings your coding harnesses into one open-source agen
       <div class="workspace">
         <picture>
           <source media="(max-width: 639px)" srcset={mobile.src} width="515" height="365" />
-          <img src={desktop.src} width="1030" height="730" fetchpriority="high" alt="Apex Lab in Tuki. Three nested agent threads run both setups, compare telemetry and check tire wear. Setup B gains 18 km/h at Turn 7." />
+          <img src={desktop.src} width="1030" height="730" fetchpriority="high" alt="Apex Lab in Tuki. Four pinned bookmarks sit above the projects. Three nested agent threads run both setups, compare telemetry and check tire wear. Setup B gains 18 km/h at Turn 7." />
         </picture>
         <template>
           <iframe title="Compare simulated laps at Kestrel Circuit" sandbox="allow-scripts" srcdoc={lap}></iframe>
@@ -65,6 +65,12 @@ const description = "Tuki brings your coding harnesses into one open-source agen
         <button id="close">Close ×</button>
       </dialog>
     </figure>
+    <p class="bookmarks">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-5-7 5z" />
+      </svg>
+      <span><a href={docs + "/guides/bookmarks"}>Desktop bookmarks</a> let you open dashboards, issues and team chats right in Tuki while your agents keep working.</span>
+    </p>
     <nav class="devices" aria-label="More ways to use Tuki">
       <a href={docs + "/guides/phone"}>Pair a phone</a>
       <a href={docs + "/guides/watch"}>Watch apps (in development)</a>

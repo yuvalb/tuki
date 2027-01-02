@@ -45,6 +45,20 @@ for (const project of ["Echo Synth", "Neon Arcade", "Drone Fleet"])
   await page.locator('.project button[title="X:/studio/' + project + '"]').click();
 for (const name of ["Snoozed", "Settled", "Archived"])
   await page.getByRole("button", { name, exact: true }).waitFor();
+const pins = page.getByRole("group", { name: "Pinned bookmarks" });
+await pins.waitFor();
+assert.deepEqual(
+  await pins
+    .getByRole("button")
+    .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label"))),
+  ["Pitwall", "Tracklist", "Crew Radio", "Relaybox"],
+);
+const icons = pins.locator("img");
+assert.equal(await icons.count(), 4);
+await icons.evaluateAll((images: HTMLImageElement[]) =>
+  Promise.all(images.map((image) => image.decode())),
+);
+await page.locator("strong").filter({ hasText: "Setup B is 0.52 s faster." }).waitFor();
 const chart = page.frameLocator(".inline-visual iframe");
 await chart.getByRole("button", { name: "Turn 7" }).click();
 assert.equal(await chart.locator("output").innerText(), "+18 km/h at apex");
