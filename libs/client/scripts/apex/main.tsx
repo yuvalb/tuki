@@ -5,9 +5,11 @@ import { useChats } from "../../src/chat/store";
 import type { Thread } from "../../src/model/model";
 import { setInstalled } from "../../src/agents/agents";
 import { localHost } from "../../src/host/host";
+import { pinBookmarks } from "./bookmarks";
 import "../../src/style.css";
 
 setupWorkspace();
+await pinBookmarks();
 setInstalled(
   localHost,
   Object.entries({ swiftfin: "Swiftfin", "emberline-io": "Emberline", tidewing: "Tidewing" }).map(

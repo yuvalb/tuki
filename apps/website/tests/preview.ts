@@ -64,6 +64,7 @@ async function checkWebsite(browser: Browser, origin: string) {
     assert.match(social ?? "", /^https:\/\/tuki\.run\/_astro\/social\..+\.png$/);
     const img = page.locator("main picture img");
     const alt = (await img.getAttribute("alt")) ?? "";
+    assert.match(alt, /Four pinned bookmarks/);
     assert.match(alt, /Setup B gains 18 km\/h/);
     await checkWorkspace(img, "/apex.", true);
     assert.equal(
@@ -85,6 +86,9 @@ async function checkWebsite(browser: Browser, origin: string) {
     assert.ok(await dialog.locator("html").evaluate((el) => el.scrollWidth <= innerWidth));
     await page.keyboard.press("Escape");
     await page.locator("dialog").waitFor({ state: "hidden" });
+    const bookmarks = page.getByRole("link", { name: "Desktop bookmarks" });
+    assert.ok(await bookmarks.isVisible());
+    assert.equal(await bookmarks.getAttribute("href"), "https://docs.tuki.run/guides/bookmarks");
     await checkDeviceLinks(page.locator("main"), "https://docs.tuki.run");
     const box = await img.boundingBox();
     assert.ok(box && box.width >= Math.min(width * 0.8, 1000));

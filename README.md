@@ -4,7 +4,7 @@
 
 **[Quickstart](https://docs.tuki.run/quickstart)** · **[Pair a phone](https://docs.tuki.run/guides/phone)** · **[Documentation](https://docs.tuki.run)** · **[Contributing](CONTRIBUTING.md)**
 
-![Tuki’s Apex Lab example with fictional agents comparing simulated lap times.](apps/website/src/assets/apex.png)
+![Tuki’s Apex Lab example with pinned bookmarks and fictional agents comparing simulated lap times.](apps/website/src/assets/apex.png)
 
 > [!NOTE]
 > Tuki is a preview for Windows, macOS and Linux. It works with Claude Code, Codex and other [ACP](https://agentclientprotocol.com) agents. There’s no stable release yet.
