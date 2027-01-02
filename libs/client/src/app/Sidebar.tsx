@@ -78,6 +78,8 @@ import { IconButton } from "./IconButton";
 import { RemoveProject, type ProjectRemoval } from "../projects/RemoveProject";
 import { ProjectResources } from "../projects/ProjectResources";
 import type { Page } from "./Navigation";
+import { Tags } from "lucide-react";
+import { LabelDots } from "./Labels";
 import { ProjectSnoozeDialog, type ProjectTarget, type Selection } from "./ThreadDialog";
 import { snoozeOptions } from "./snooze";
 import { ThreadViews } from "./ThreadViews";
@@ -210,6 +212,7 @@ const ThreadItem = memo(function ThreadItem({
             </small>
           )}
         </span>
+        {!!t.labelIds?.length && <LabelDots ids={t.labelIds} />}
         {t.wokeAt && !t.organization && <small className="wake-label">Woke</small>}
         {t.unread && <i aria-label="Unread" />}
         {t.organization?.type === "snoozed" ? (
@@ -397,6 +400,11 @@ export function organizationActions(
     { disabled: disconnected },
   );
   if (t.sideChat) return actions;
+  if (
+    !t.archived &&
+    (host.platform.capabilities.manageHost || host.chats.getState().selected === t.id)
+  )
+    add("Labels…", Tags, () => onEdit({ type: "labels", thread: t }), { disabled: disconnected });
   const blocked = t.busy || t.waiting;
   add(t.pinned ? "Unpin" : "Pin", t.pinned ? PinOff : Pin, () => void setPinned(t.id, !t.pinned));
   if (!t.archived) {

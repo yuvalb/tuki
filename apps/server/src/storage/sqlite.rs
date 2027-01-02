@@ -781,8 +781,11 @@ impl Storage for Sqlite {
                 put_outbox(&tx, &outbox)?;
                 tx.commit()?;
             }
-            UpdateThreadFields(changes) => {
+            UpdateThreadFields(changes, preferences) => {
                 let tx = db.transaction()?;
+                if let Some(value) = preferences {
+                    put_preferences(&tx, &value)?;
+                }
                 for (id, fields) in changes {
                     // A null organization clears it, but a null deadline means manual wake.
                     if tx.execute(
@@ -893,7 +896,7 @@ mod tests {
             &json!({"id":"t","organization":{"type":"snoozed","until":42}}),
         )?;
         let manual = json!({"type":"snoozed","until":null});
-        let update = |fields| UpdateThreadFields(vec![("t".into(), fields)]);
+        let update = |fields| UpdateThreadFields(vec![("t".into(), fields)], None);
         db.execute(update(json!({"organization":manual,"pinned":true})))?;
         db.execute(update(json!({"draft":"keep"})))?;
         assert_eq!(

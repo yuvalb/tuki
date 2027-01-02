@@ -110,3 +110,51 @@ pub enum ProjectSnooze {
         at: u64,
     },
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ThreadLabel {
+    pub id: String,
+    pub revision: String,
+    pub name: String,
+    pub color: String,
+    pub description: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum LabelChange {
+    Create {
+        name: String,
+        color: String,
+        description: String,
+        thread_ids: Vec<String>,
+    },
+    Edit {
+        id: String,
+        revision: String,
+        name: String,
+        color: String,
+        description: String,
+    },
+    Merge {
+        id: String,
+        revision: String,
+        into: String,
+        into_revision: String,
+    },
+    Delete {
+        id: String,
+        revision: String,
+    },
+    Assign {
+        thread_ids: Vec<String>,
+        add: Vec<String>,
+        remove: Vec<String>,
+    },
+}

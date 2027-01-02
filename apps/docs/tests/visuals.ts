@@ -105,6 +105,7 @@ const illustratedSections: Record<string, string[]> = {
     "follow-a-running-command",
     "resolve-uncertain-delivery",
   ],
+  "guides/labels": ["assign-labels", "manage-the-library"],
   "guides/organize-threads": [
     "read-reminders-and-open-requests",
     "run-a-thread-action",

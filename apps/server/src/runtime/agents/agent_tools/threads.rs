@@ -21,6 +21,19 @@ pub(super) use catalog::definitions;
     rename_all_fields = "camelCase"
 )]
 enum Action {
+    TukiLabelList {},
+    TukiLabelCreate {
+        name: String,
+        color: Option<String>,
+        description: Option<String>,
+    },
+    TukiThreadLabels {
+        thread_id: Option<String>,
+        #[serde(default)]
+        add: Vec<String>,
+        #[serde(default)]
+        remove: Vec<String>,
+    },
     TukiThreadOrganize {
         thread_id: String,
         revision: String,
@@ -30,7 +43,11 @@ enum Action {
         limit: Option<usize>,
     },
     TukiThreadSearch {
-        query: String,
+        query: Option<String>,
+        #[serde(default)]
+        label_ids: Vec<String>,
+        #[serde(default)]
+        match_any: bool,
         limit: Option<usize>,
     },
     TukiThreadRead {
@@ -267,10 +284,75 @@ pub(super) async fn call(
     let source = &d.threads[owner];
     let root = source.meta.workspace.clone();
     match action {
-        TukiThreadList { limit } => Ok(history::list(&d, &root, None, limit)),
-        TukiThreadSearch { query, limit } => {
-            nonblank(&query)?;
-            Ok(history::list(&d, &root, Some(&query), limit))
+        TukiLabelList {} => Ok(json!({"labels":d.labels()?})),
+        TukiLabelCreate {
+            name,
+            color,
+            description,
+        } => {
+            caller.check_write(&d)?;
+            if let Some(label) = d
+                .labels()?
+                .into_iter()
+                .find(|l| l.name.to_lowercase() == name.trim().to_lowercase())
+            {
+                return Ok(json!(label));
+            }
+            let label = d
+                .change_labels(
+                    &hub.store,
+                    tuki_protocol::LabelChange::Create {
+                        name,
+                        color: color.unwrap_or_else(|| "#7974df".into()),
+                        description: description.unwrap_or_default(),
+                        thread_ids: vec![],
+                    },
+                )
+                .await?;
+            hub.notify();
+            Ok(json!(label))
+        }
+        TukiThreadLabels {
+            thread_id,
+            add,
+            remove,
+        } => {
+            caller.check_write(&d)?;
+            let id = thread_id.unwrap_or_else(|| owner.clone());
+            target(&mut d, &root, &id)?;
+            d.change_labels(
+                &hub.store,
+                tuki_protocol::LabelChange::Assign {
+                    thread_ids: vec![id.clone()],
+                    add,
+                    remove,
+                },
+            )
+            .await?;
+            hub.notify();
+            Ok(history::summary(d.thread(&id)?))
+        }
+        TukiThreadList { limit } => Ok(history::list(&d, &root, None, limit, &[], false)),
+        TukiThreadSearch {
+            query,
+            limit,
+            label_ids,
+            match_any,
+        } => {
+            if let Some(q) = &query {
+                nonblank(q)?
+            } else if label_ids.is_empty() {
+                return Err("Supply a query or label IDs.".into());
+            }
+            crate::runtime::labels::check_ids(&d.labels()?, &label_ids)?;
+            Ok(history::list(
+                &d,
+                &root,
+                query.as_deref(),
+                limit,
+                &label_ids,
+                match_any,
+            ))
         }
         TukiThreadRead {
             thread_id,

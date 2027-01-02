@@ -93,8 +93,10 @@ function UsageHistory({ onClose, onChat }: Pick<Props, "onClose" | "onChat">) {
   );
 }
 
+import { Tags } from "lucide-react";
+import { LabelSettings } from "./LabelSettings";
 const groups = [
-  ["Preferences", ["general", "threads", "chat", "shortcuts", "projects"]],
+  ["Preferences", ["general", "threads", "labels", "chat", "shortcuts", "projects"]],
   ["Agents", ["providers", "permissions", "sharing"]],
   ["System", ["devices", "backups", "updates", "lab"]],
 ] as const;
@@ -102,6 +104,7 @@ const icons = {
   general: SlidersHorizontal,
   shortcuts: Keyboard,
   threads: MessagesSquare,
+  labels: Tags,
   chat: MessageSquareText,
   projects: Folder,
   providers: AgentIcon,
@@ -175,6 +178,7 @@ const settingsIndex = [
     "Dictation",
     "voice microphone speech spoken language recognizer model download vocabulary tidy",
   ),
+  setting("labels", "labels", "Thread labels", "tags color merge global"),
   setting("projects", "display", "Project name and icon", "display rename reopen removed projects"),
   setting(
     "threads",
@@ -428,6 +432,13 @@ export function PreferencesPage({
           </h1>
           {!available(active) ? (
             <p>This page is unavailable here.</p>
+          ) : active === "labels" ? (
+            <LabelSettings
+              onClose={() => {
+                onClose();
+                onChat?.();
+              }}
+            />
           ) : active === "shortcuts" ? (
             <KeyboardShortcuts navigate={onPage} />
           ) : active === "permissions" ? (

@@ -11,12 +11,14 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { basename, type Thread } from "../chat/history";
 import { useChatActions } from "../chat/store";
 
+import { LabelPicker } from "./Labels";
 export interface Selection {
-  type: "discard" | "rename" | "delete" | "archive" | "settle" | "snooze";
+  type: "labels" | "discard" | "rename" | "delete" | "archive" | "settle" | "snooze";
   thread: Thread;
 }
 export function ThreadDialog({ selection, close }: { selection: Selection; close: () => void }) {
   const { type, thread } = selection;
+  if (type === "labels") return <LabelPicker threadId={thread.id} close={close} />;
   if (type === "discard") return <DiscardDraft thread={thread} close={close} />;
   if (type === "rename") return <RenameDialog thread={thread} close={close} />;
   if (type === "snooze") return <SnoozeDialog thread={thread} close={close} />;

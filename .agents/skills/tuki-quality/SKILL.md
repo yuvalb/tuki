@@ -9,6 +9,8 @@ For [turn restores](../../../apps/server/tests/integration/projects/turn-snapsho
 
 Start with the [project rules](../../../AGENTS.md) and [coverage floors](../../../DEVELOPMENT.md#coverage-and-regression-checks). Choose a focused run below. For timing, security and recovery checks, see [regression checks by area](#regression-checks-by-area).
 
+For [thread labels](../../../apps/server/tests/integration/conversations/labels.test.ts), check the catalog and the thread IDs separately on a paired connection. Allowing the catalog alone once left every thread apparently unlabeled. Merge or delete a label while its project is closed, then reopen and restart. Closed threads live outside the active map and stale references can invalidate a backup. Compare label IDs by value in the [sidebar selector](../../../libs/client/src/app/sidebarThreads.test.ts). Omitting them kept a background row stale, while comparing arrays by reference would rebuild the list on unchanged draft echoes. In the [search journey](../../../e2e/conversations/labels.spec.ts), select two filters in succession. Treating a completed token and its trailing space as a partial name hid the second choice. In [phone search](../../../e2e/pairing/labels.spec.ts), put a label between two words and clear it. Leaving two spaces once broke literal matching.
+
 ## 1. Choose the evidence before writing code
 
 1. Name the observable effect and the state owner, as in [keep changes simple](../../../AGENTS.md#keep-changes-simple).

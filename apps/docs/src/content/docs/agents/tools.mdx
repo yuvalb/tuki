@@ -63,6 +63,7 @@ You can always decline a [credential request](/agents/permissions#handle-a-crede
 
 - **Previews and browser**  `html_preview`, `html_render`, `preview_status`, `preview_open`, `preview_snapshot`, `preview_screenshot`, `preview_action`
 - **Tasks**  `orchestrator_capabilities`, `delegate_task`, `delegate_tasks`, `tuki_thread_launch`, `task_status`, `task_wait`, `task_group_wait`, `task_answer`, `task_cancel`, `tuki_thread_interrupt`
+- **Labels**  `tuki_label_list` reads profile-wide definitions. `tuki_label_create` reuses matching names. `tuki_thread_labels` adds or removes IDs in this project. Pass `labelIds` to launch or search. Only users can rename, merge or delete labels.
 - **Conversations**  `read_handoff_message`, `tuki_thread_list`, `tuki_thread_search`, `tuki_thread_read`, `tuki_thread_update`, `tuki_thread_organize`, `tuki_thread_configure`, `tuki_thread_send`, `tuki_queue`
 - **Files**  `tuki_attachment_prepare_upload`, `tuki_attachment_discard`, `tuki_thread_send_attachments`
 - **Whiteboard**  `tuki_whiteboard` reads or exports the [shared board](/guides/attachments#share-a-board) in this thread only. With **Can edit**, it can change or remove shapes. Use `addMany` for up to 50 shapes together. Give boxes a `key` and `label`, then connect their keys with an arrow’s `from` and `to`. Workspace tools and whiteboard access must both be on. Read-only and plan modes block edits. The tool cannot change permissions, open your private sketch or attach a picture.

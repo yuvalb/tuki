@@ -57,6 +57,7 @@ fn export_bindings() {
     types.visit::<LaunchEvent>();
     types.visit::<PendingDelivery>();
     types.visit::<PhoneAction>();
+    types.visit::<ThreadLabel>();
     types.visit::<PinnedPhrase>();
     types.visit::<ProjectEdit>();
     types.visit::<Prompt>();

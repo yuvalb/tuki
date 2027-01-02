@@ -523,6 +523,9 @@ pub(in crate::runtime) fn allowed(
 ) -> bool {
     use ThreadAction::*;
     match command {
+        Cmd::ChangeLabels {
+            change: tuki_protocol::LabelChange::Assign { thread_ids, .. },
+        } => thread_ids.len() == 1 && thread_ids[0] == selected,
         Cmd::PrepareDraftWorktree {
             thread_id,
             branch: None,
@@ -655,6 +658,7 @@ pub(in crate::runtime) fn filter_preferences(preferences: &mut Value) {
             key.as_str(),
             "theme"
                 | "customThemes"
+                | "threadLabels"
                 | "projectTitles"
                 | "projectIcons"
                 | "labThreadProfiler"
@@ -675,6 +679,7 @@ pub(in crate::runtime) fn filter_thread(summary: &mut Value) {
         matches!(
             key.as_str(),
             "id" | "workspace"
+                | "labelIds"
                 | "organization"
                 | "wokeAt"
                 | "pinned"

@@ -1,0 +1,37 @@
+---
+title: "Thread labels"
+description: "Classify work across projects and find threads by label."
+---
+
+import GuideShot from "../../../components/GuideShot.astro";
+
+A single thread can cover a bug and a build failure. Give it both **Bug** and **CI**. Labels stay with the thread when you snooze, settle or archive it.
+
+## Assign labels
+
+Open the thread menu and choose **Labels**. Select an existing name or type a new one and choose **Create**. Each click saves immediately. Select a checked name again to remove it.
+
+<GuideShot src="/images/thread-label-picker.png" width={440} height={262} alt="CI and Bug are checked for the thread Fix flaky build tests." />
+
+To update several threads, choose **Choose more threads**, select the others, then **Back to labels**. A dash means only some threads have that label. Select it to add the label to all of them.
+
+On a paired phone, use **Thread options** to change existing labels on the open thread.
+
+## Find threads
+
+Open **Search** or press **Ctrl+K**. Choose **Labels**, then select one or more. **Match all** requires every selected label. Switch to **Match any** for either one.
+
+| Try | Find |
+| --- | --- |
+| `label:CI label:Bug` | Threads with both labels under **Match all** |
+| `label:"Build checks" release` | Release results with that label |
+| `-label:Audit` | Threads without Audit |
+| `no:label` | Threads still to classify |
+
+## Manage the library
+
+Open **Settings → Labels**. Select the thread count to browse a label. Use the pencil to rename it, change its color, describe when to use it, merge it into another label or delete it. Merging and deleting affect all projects. They keep the conversations.
+
+<GuideShot src="/images/thread-label-settings.png" width={684} height={143} alt="Settings lists two labels with their colors, thread counts and edit buttons." />
+
+Agents with [workspace tools](/agents/tools) can see names and descriptions across this profile. Keep private project details out of them. Agents can create labels and use them on threads in their own project. Only you can edit, merge and delete definitions.

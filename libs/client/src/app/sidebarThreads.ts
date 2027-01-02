@@ -49,6 +49,11 @@ function sameRow(a: Thread, b: Thread) {
     a.organization.until !== b.organization.until
   )
     return false;
+  if (
+    a.labelIds?.length !== b.labelIds?.length ||
+    a.labelIds?.some((id, index) => id !== b.labelIds?.[index])
+  )
+    return false;
   return fields.every((key) => a[key] === b[key]);
 }
 

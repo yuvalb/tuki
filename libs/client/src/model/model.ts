@@ -14,6 +14,7 @@ type Saved<T> = T extends unknown ? Omit<T, "metadata"> & SavedMetadata : never;
 type UsageSnapshot = Saved<Omit<Usage, "cleared" | "clearCumulative" | "cumulative">>;
 
 export interface Thread extends SavedMetadata {
+  labelIds?: string[];
   transient?: boolean;
   resumeId?: string | null;
   // The current reason this agent cannot answer. A retry replaces it.

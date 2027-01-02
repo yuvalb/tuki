@@ -9,6 +9,7 @@ mod contexts;
 mod conversations;
 pub(crate) mod jobs;
 pub use jobs::Jobs;
+mod labels;
 mod legacy_import;
 mod phrases;
 pub(crate) mod preferences;

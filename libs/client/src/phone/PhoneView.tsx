@@ -1,4 +1,6 @@
 import { ThreadViews, type ThreadView } from "../app/ThreadViews";
+import { LabelPicker, LabelFilters, LabelDots } from "../app/Labels";
+import { labelQuery } from "../model/labels";
 import { ThreadDialog, ThreadUndo } from "../app/ThreadDialog";
 import { SwipeSettle } from "./SwipeSettle";
 import { projectActivity } from "../model/activity";
@@ -410,6 +412,7 @@ function PhoneWorkspace({
   const visits = useThreadVisits(screen === "chat", openChat);
   const home = usePreferences((s) => s.labHome);
   if ((!profiler && screen === "timeline") || (!home && screen === "home")) setScreen("chat");
+  const [labeling, setLabeling] = useState<string>();
   const [settling, setSettling] = useState<Thread>();
   const [finding, find] = useState(false);
   const [jump, setJump] = useState<TranscriptJump>();
@@ -554,6 +557,7 @@ function PhoneWorkspace({
           </div>
         )}
       </div>
+      {labeling && <LabelPicker phone threadId={labeling} close={() => setLabeling(undefined)} />}
       {settling && (
         <ThreadDialog
           key={settling.id}
@@ -579,6 +583,11 @@ function PhoneWorkspace({
       )}
       {screen === "menu" && (
         <div className="phone-list">
+          {!thread.transient && !thread.archived && !thread.sideChat && (
+            <button disabled={disconnected} onClick={() => setLabeling(thread.id)}>
+              Labels…
+            </button>
+          )}
           {!thread.transient && (
             <button disabled={disconnected} onClick={() => void setUnread(thread)}>
               {thread.unread ? "Mark as read" : "Mark as unread"}
@@ -738,10 +747,20 @@ const ThreadList = memo(function ThreadList({
   const title = (t: Thread) => labels.get(t.id) ?? phoneTitle(t);
   const groups = sideChatsByParent(threads);
   const selectedParent = sideChatParent(threads, current)?.id;
+  const catalog = usePreferences((s) => s.threadLabels);
+  const [any, setAny] = useState(false);
+  const filter = labelQuery(search, catalog, any);
   const matches = (t: Thread) =>
-    (title(t) + " " + label(t.workspace) + " " + basename(t.workspace))
+    filter.matches(t.labelIds) &&
+    [
+      title(t),
+      label(t.workspace),
+      basename(t.workspace),
+      ...catalog.filter((l) => t.labelIds?.includes(l.id)).map((l) => l.name),
+    ]
+      .join(" ")
       .toLowerCase()
-      .includes(search.toLowerCase());
+      .includes(filter.text.toLowerCase());
   const attention = (t: Thread) => !!needsAttention(t) || !!groups.get(t.id)?.some(needsAttention);
   const visible = !messages
     ? Object.values(threads)
@@ -753,6 +772,7 @@ const ThreadList = memo(function ThreadList({
             (groups.has(t.id) ||
               needsAttention(t) ||
               hasWork(t) ||
+              t.labelIds?.length ||
               t.pinned ||
               t.organization ||
               t.title !== "New thread" ||
@@ -809,6 +829,7 @@ const ThreadList = memo(function ThreadList({
         <strong dir="auto">
           {t.sideChat && <MessagesSquare aria-hidden="true" />}
           {title(t)}
+          {!!t.labelIds?.length && <LabelDots ids={t.labelIds} />}
         </strong>
         {t.organization?.type === "settled" && t.settledReason && (
           <small className="thread-info">{t.settledReason}</small>
@@ -936,6 +957,9 @@ const ThreadList = memo(function ThreadList({
             />
           )}
         </Command>
+        {!messages && (
+          <LabelFilters query={search} setQuery={setSearch} any={any} setAny={setAny} />
+        )}
         {!messages && (
           <>
             {!selectedView && projects.length > 0 && (

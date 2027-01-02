@@ -9,6 +9,7 @@ test("header and sidebar share actions by mouse and keyboard", async ({
   const row = page.locator(".thread-name").filter({ hasText: "Review the route" });
   const check = async () => {
     for (const name of [
+      "Labels…",
       "Pin",
       "Settle",
       "Snooze…",

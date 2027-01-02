@@ -3,6 +3,8 @@ import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
 import type { MessageMatch, SearchScope } from "@tuki/protocol";
 import { ariaKeys, menuKeys } from "../platform/keys";
 import { ShortcutLabel } from "../ShortcutLabel";
+import { LabelFilters, LabelDots } from "./Labels";
+import { labelQuery, labelToken } from "../model/labels";
 import { MessageSearch } from "./MessageSearch";
 import { hasDraft, hasWork, threadUpdated } from "../model/model";
 import { AgentIcon } from "../agents/AgentIcon";
@@ -72,6 +74,9 @@ export function Palette({
   const [expanded, setExpanded] = useState<string>();
   const [messages, setMessages] = useState(false);
   const [query, setQuery] = useState("");
+  const labels = usePreferences((s) => s.threadLabels);
+  const [any, setAny] = useState(false);
+  const filter = labelQuery(query, labels, any);
   const input = useRef<HTMLInputElement>(null);
   const hidden = useSwitcher()?.hidden.has(host.id);
   const canSearch = onMessage && current && !hidden;
@@ -83,7 +88,10 @@ export function Palette({
     shouldFilter: !messages || !canSearch,
     filter: (value: string, search: string, keywords?: string[]) =>
       keywords?.length
-        ? defaultFilter(keywords.join(" "), search)
+        ? defaultFilter(
+            keywords.join(" "),
+            search === query ? filter.text : labelQuery(search, labels).text,
+          )
         : Number(value.toLowerCase() === search.trim().toLowerCase()),
     label: "Commands and threads",
   };
@@ -119,6 +127,7 @@ export function Palette({
   }
   const results = (
     <>
+      {!messages && <LabelFilters query={query} setQuery={setQuery} any={any} setAny={setAny} />}
       {messages && canSearch ? (
         <MessageSearch
           key={JSON.stringify([selected, current.workspace])}
@@ -185,7 +194,12 @@ export function Palette({
             <Command.Group heading="Threads">
               {scheduleRows(
                 Object.values(threads)
-                  .filter((t) => !t.transient && hasWork(t))
+                  .filter(
+                    (t) =>
+                      !t.transient &&
+                      (hasWork(t) || t.labelIds?.length) &&
+                      filter.matches(t.labelIds),
+                  )
                   .sort((a, b) => threadUpdated(b) - threadUpdated(a)),
                 (root) => primaryRoot(folders, root),
               )
@@ -207,6 +221,7 @@ export function Palette({
                       keywords={[
                         t.title,
                         project,
+                        ...labels.filter((l) => t.labelIds?.includes(l.id)).map((l) => l.name),
                         when,
                         ...(t.scheduleRuns?.map((r) => r.title) ?? []),
                       ]}
@@ -228,6 +243,31 @@ export function Palette({
                         </span>
                         {runs || when ? <small>{runs ? runs + " runs" : when}</small> : null}
                       </div>
+                      {!!t.labelIds?.length &&
+                        (inline ? (
+                          <LabelDots ids={t.labelIds} />
+                        ) : (
+                          <div className="result-labels">
+                            {labels
+                              .filter((l) => t.labelIds?.includes(l.id))
+                              .map((l) => (
+                                <button
+                                  key={l.id}
+                                  aria-label={"Filter by " + l.name}
+                                  onKeyDown={keepButtonEnter}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (!filter.include.includes(l.id))
+                                      setQuery((query + " " + labelToken(l.name)).trim());
+                                    input.current?.focus();
+                                  }}
+                                >
+                                  <i className="label-dot" style={{ backgroundColor: l.color }} />
+                                  {l.name}
+                                </button>
+                              ))}
+                          </div>
+                        ))}
                       <small dir="auto">
                         <MatchedText text={project} />
                         {hasDraft(t) && " · Draft"}

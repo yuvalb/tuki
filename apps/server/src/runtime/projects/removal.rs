@@ -26,6 +26,18 @@ impl Data {
         self.removed.values().flat_map(|p| p.threads.iter())
     }
 
+    pub(in crate::runtime) fn update_removed_labels(
+        &mut self,
+        mut changes: std::collections::HashMap<String, serde_json::Value>,
+    ) {
+        for t in self.removed.values_mut().flat_map(|p| p.threads.iter_mut()) {
+            if let Some(ids) = changes.remove(&t.meta.id) {
+                t.meta.fields["labelIds"] = ids;
+            }
+        }
+        debug_assert!(changes.is_empty());
+    }
+
     pub(in crate::runtime) fn removed_folder(&self, root: &str) -> bool {
         self.removed_roots().any(|p| p == root)
     }

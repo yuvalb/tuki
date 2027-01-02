@@ -19,6 +19,7 @@ test("draft edits and echoes keep the sidebar order, including file positions", 
   const saved: Thread = {
     ...first,
     usage: { inputTokens: 25 },
+    labelIds: ["audit", "ci"],
     organization: { type: "snoozed", until: 100 },
     forkOrigin: { threadId: "origin", checkpoint: false },
   };
@@ -40,6 +41,7 @@ test("a draft cannot hide a changed project, order, row, badge or membership", (
     { workspace: "orchard" },
     { updated: 2 },
     { pinned: true },
+    { labelIds: ["feedback"] },
     { title: "Seeds" },
     { parentId: second.id },
     { worktreeBranch: "feature" },

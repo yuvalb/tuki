@@ -634,6 +634,8 @@ test("workspace tools need a live grant and reject stale viewer decisions", asyn
     "task_wait",
     "tuki_attachment_discard",
     "tuki_attachment_prepare_upload",
+    "tuki_label_create",
+    "tuki_label_list",
     "tuki_project_create",
     "tuki_project_delete",
     "tuki_project_list",
@@ -648,6 +650,7 @@ test("workspace tools need a live grant and reject stale viewer decisions", asyn
     "tuki_theme_set",
     "tuki_thread_configure",
     "tuki_thread_interrupt",
+    "tuki_thread_labels",
     "tuki_thread_launch",
     "tuki_thread_list",
     "tuki_thread_organize",
@@ -1358,6 +1361,53 @@ test("schedule tools manage only the caller's project and reject stale revisions
   assert.deepEqual(await call(t, "list_scheduled_tasks"), []);
   await client.request({ type: "deleteSchedule", ...key(foreign) });
   assert.deepEqual(await call(t, "tuki_project_delete", { root: other }), { removed: other });
+});
+
+test("agents reuse profile labels and only assign or find them in this project", async (t) => {
+  const { call, threadId: parent } = await workspace(t);
+  const ci = await call(t, "tuki_label_create", { name: "CI", description: "Builds" });
+  assert.ok(ci.id, JSON.stringify(ci));
+  assert.deepEqual(await call(t, "tuki_label_create", { name: " ci " }), ci);
+  assert.ok((await call(t, "tuki_label_list")).labels.some((l: { id: string }) => l.id === ci.id));
+  assert.deepEqual((await call(t, "tuki_thread_labels", { add: [ci.id] })).labelIds, [ci.id]);
+  const child = await call(t, "tuki_thread_launch", {
+    message: "Finish",
+    title: "Label example",
+    labelIds: [ci.id],
+  });
+  assert.ok(child.threadId, JSON.stringify(child));
+  assert.equal((await call(t, "task_wait", { taskId: child.taskId })).status, "completed");
+  const search = async () =>
+    (await call(t, "tuki_thread_search", { labelIds: [ci.id] })).threads
+      .map((row: { threadId: string }) => row.threadId)
+      .sort();
+  assert.deepEqual(await search(), [parent, child.threadId].sort());
+  assert.deepEqual(
+    (await call(t, "tuki_thread_labels", { threadId: child.threadId, remove: [ci.id] })).labelIds,
+    [],
+  );
+  using dir = mkdtempDisposableSync(join(tmpdir(), "labels-project-"));
+  const root = dir.path;
+  await call(t, "tuki_project_create", { root });
+  const viewer = await connect();
+  const foreign = await viewer.request({
+    type: "newThread",
+    root,
+    provider: "claude",
+    draft: "Another folder",
+    parentId: null,
+  });
+  assert.ok((await call(t, "tuki_thread_labels", { threadId: foreign, add: [ci.id] })).error);
+  await viewer.request({
+    type: "changeLabels",
+    change: { type: "assign", threadIds: [foreign], add: [ci.id], remove: [] },
+  });
+  assert.deepEqual(await search(), [parent]);
+  await viewer.request({
+    type: "changeLabels",
+    change: { type: "delete", id: ci.id, revision: ci.revision },
+  });
+  assert.ok((await call(t, "tuki_thread_labels", { add: [ci.id] })).error);
 });
 
 test("organization tools enforce the current project and revision and preserve the parent", async (t) => {

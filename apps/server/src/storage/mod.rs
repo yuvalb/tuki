@@ -225,7 +225,7 @@ pub enum Operation {
         outbox: Value,
         consumed_revision: Option<u32>,
     },
-    UpdateThreadFields(Vec<(String, Value)>),
+    UpdateThreadFields(Vec<(String, Value)>, Option<Value>),
     ArchiveThreads {
         ids: Vec<String>,
         boards: BoardVersions,

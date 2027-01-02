@@ -159,6 +159,7 @@ fn prepare_group(
                 .take(120usize.saturating_sub(suffix.chars().count()))
                 .collect();
             Ok(Launch {
+                label_ids: vec![],
                 title: format!("{prefix}{suffix}"),
                 message: prompt(data, root, run, agent)?,
                 provider: Some(agent.provider.clone()),

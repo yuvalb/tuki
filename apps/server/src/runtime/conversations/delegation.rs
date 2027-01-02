@@ -96,6 +96,8 @@ impl Contract {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(in crate::runtime) struct Launch {
+    #[serde(default)]
+    pub label_ids: Vec<String>,
     pub title: String,
     #[serde(alias = "task")]
     pub message: String,
@@ -391,6 +393,10 @@ impl Hub {
                 return Err("Choose an enabled agent.".into());
             }
             let mut meta = json!({"title":item.title,"customTitle":true});
+            if !item.label_ids.is_empty() {
+                crate::runtime::labels::check_ids(&d.labels()?, &item.label_ids)?;
+                meta["labelIds"] = json!(item.label_ids);
+            }
             match owner {
                 Owner::Parent(id) => meta["parentId"] = json!(id),
                 Owner::Workflow { run, .. } => {
@@ -523,6 +529,12 @@ impl Hub {
         let mut d = self.data.lock().await;
         let staged = async {
             check(&d)?;
+            if let Some(ids) = child.meta.fields.get("labelIds") {
+                crate::runtime::labels::check_ids(
+                    &d.labels()?,
+                    &serde_json::from_value::<Vec<String>>(ids.clone())?,
+                )?;
+            }
             if let Some(checkout) = &checkout {
                 d.check_removal(&checkout.path)?;
                 if d.folder(&checkout.path).is_some()

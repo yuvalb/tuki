@@ -1019,6 +1019,13 @@ impl Hub {
                 store.run(MarkImported { source }).await?;
                 Reply::Empty
             }
+            Cmd::ChangeLabels { change } => {
+                if !matches!(change, tuki_protocol::LabelChange::Assign { .. }) {
+                    v.require_local_review()?;
+                }
+                self.data.lock().await.change_labels(store, change).await?;
+                self.publish_change()
+            }
             Cmd::SetProjectSnooze {
                 project_id,
                 revision,

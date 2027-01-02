@@ -220,11 +220,31 @@ impl Data {
         store: &Store,
         changes: Vec<(String, Value)>,
     ) -> Result<()> {
-        if changes.is_empty() {
+        self.commit_thread_fields(store, changes, None).await
+    }
+
+    pub(in crate::runtime) async fn commit_thread_fields(
+        &mut self,
+        store: &Store,
+        changes: Vec<(String, Value)>,
+        preferences: Option<Value>,
+    ) -> Result<()> {
+        if changes.is_empty() && preferences.is_none() {
             return Ok(());
         }
-        store.run(UpdateThreadFields(changes.clone())).await?;
-        for (id, fields) in changes {
+        store
+            .run(UpdateThreadFields(changes.clone(), preferences.clone()))
+            .await?;
+        if let Some(value) = preferences {
+            self.preferences = value;
+        }
+        let mut hidden = std::collections::HashMap::new();
+        for (id, mut fields) in changes {
+            // Catalog changes also rewrite stored references in closed projects.
+            if fields.get("labelIds").is_some() && !self.threads.contains_key(&id) {
+                hidden.insert(id, fields["labelIds"].take());
+                continue;
+            }
             let t = self.thread(&id)?;
             if fields.get("archived").is_some() {
                 t.archive_revision = uuid();
@@ -237,6 +257,9 @@ impl Data {
                 }
             }
             t.organization_revision = uuid();
+        }
+        if !hidden.is_empty() {
+            self.update_removed_labels(hidden);
         }
         self.resource_revision = uuid();
         Ok(())

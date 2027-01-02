@@ -30,6 +30,8 @@ struct Summary {
     draft: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     draft_files: Vec<tuki_protocol::DraftFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    label_ids: Vec<String>,
     #[serde(default)]
     pinned: bool,
     #[serde(default)]
@@ -234,6 +236,8 @@ struct Settings {
     custom_themes: BTreeMap<String, Palette>,
     #[serde(default)]
     pinned_phrases: Vec<tuki_protocol::PinnedPhrase>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    thread_labels: Vec<tuki_protocol::ThreadLabel>,
     #[serde(default)]
     home_layout: Vec<tuki_protocol::HomePlacement>,
 }
@@ -513,6 +517,7 @@ impl Conversation {
                         summary.parent_id.clone(),
                         summary.workspace.clone(),
                         summary.side_chat,
+                        summary.label_ids.clone(),
                     ),
                 )
                 .is_some()
@@ -702,13 +707,16 @@ impl Backup {
             || parents.is_empty()
             || parents
                 .values()
-                .any(|(_, workspace, _)| !self.projects.contains(workspace))
+                .any(|(_, workspace, _, _)| !self.projects.contains(workspace))
             || self.schedules.len() > 200
             || self.created > 253402300800000
         {
             return Err("Incomplete workspace".into());
         }
         let mut settings: Settings = serde_json::from_value(self.preferences.take())?;
+        for (_, _, _, ids) in parents.values() {
+            super::labels::check_ids(&settings.thread_labels, ids)?;
+        }
         for (id, state) in &settings.project_snoozes {
             use tuki_protocol::ProjectSnooze::*;
             let time = match state {
@@ -773,6 +781,7 @@ impl Backup {
                             || !s[1..].bytes().all(|b| b.is_ascii_hexdigit())
                     })
             })
+            || super::labels::validate(&settings.thread_labels).is_err()
             || super::phrases::validate(&settings.pinned_phrases).is_err()
             || super::preferences::check_home(&settings.home_layout).is_err()
         {
@@ -783,11 +792,11 @@ impl Backup {
         for id in parents.keys() {
             let mut seen = HashSet::new();
             let mut current = id;
-            while let Some((Some(parent), workspace, side_chat)) = parents.get(current) {
+            while let Some((Some(parent), workspace, side_chat, _)) = parents.get(current) {
                 if checked.contains(current) {
                     break;
                 }
-                let Some((_, parent_workspace, _)) = parents.get(parent) else {
+                let Some((_, parent_workspace, _, _)) = parents.get(parent) else {
                     return Err("Invalid thread ancestry".into());
                 };
                 if !seen.insert(current) || (*side_chat && workspace != parent_workspace) {
@@ -944,6 +953,17 @@ fn portable_prompts_exclude_provider_layouts_but_keep_reviewed_content() -> Resu
     assert!(backup.preferences.get("accessDefaults").is_none());
     assert!(backup.preferences.get("agentMessages").is_none());
     let portable = backup.encode()?;
+    let label_id = uuid();
+    for (ids, valid) in [
+        (json!([label_id]), true),
+        (json!([label_id, label_id]), false),
+        (json!([uuid()]), false),
+    ] {
+        let mut labeled: Backup = serde_json::from_slice(&portable)?;
+        labeled.preferences["threadLabels"] = json!([{"id":label_id,"name":"CI","color":"#9771ee","description":"","revision":uuid()}]);
+        labeled.conversations[0].thread["labelIds"] = ids;
+        assert_eq!(labeled.validate().is_ok(), valid);
+    }
     let mut held: Backup = serde_json::from_slice(&portable)?;
     held.conversations[0].outbox["steering_id"] = json!("one");
     held.conversations[0].outbox["queue"][0]["revision"] = json!("review");

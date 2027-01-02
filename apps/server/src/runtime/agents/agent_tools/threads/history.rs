@@ -15,18 +15,35 @@ pub(super) fn summary(t: &Thread) -> Value {
         "updated": t.meta.fields["updated"],
         "revision": t.organization_revision, "pinned":t.meta.fields["pinned"] == true,
         "archived": t.meta.fields["archived"] == true,"unread":t.meta.fields["unread"] == true});
+    summary["labelIds"] = json!(t.label_ids().collect::<Vec<_>>());
     if let Some(position) = t.handoff_position() {
         summary["handoffPosition"] = json!(position);
     }
     summary
 }
 
-pub(super) fn list(d: &Data, root: &str, query: Option<&str>, limit: Option<usize>) -> Value {
+pub(super) fn list(
+    d: &Data,
+    root: &str,
+    query: Option<&str>,
+    limit: Option<usize>,
+    labels: &[String],
+    any: bool,
+) -> Value {
     let query = query.map(str::to_lowercase);
     let mut threads: Vec<_> = d
         .threads
         .values()
         .filter(|t| t.searchable_in(root))
+        .filter(|t| {
+            let has = |id: &String| t.label_ids().any(|s| s == id);
+            labels.is_empty()
+                || if any {
+                    labels.iter().any(has)
+                } else {
+                    labels.iter().all(has)
+                }
+        })
         .collect();
     threads.sort_unstable_by_key(|t| {
         (

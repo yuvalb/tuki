@@ -2,6 +2,7 @@ export const settingsPages = {
   general: "General",
   shortcuts: "Keyboard shortcuts",
   threads: "Threads",
+  labels: "Labels",
   chat: "Chat & dictation",
   projects: "Projects",
   providers: "Providers & accounts",
