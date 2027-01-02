@@ -304,6 +304,8 @@ pub struct HostProject {
     pub primary: bool,
     pub title: Option<String>,
     pub icon: Option<String>,
+    pub symbol: Option<String>,
+    pub color: Option<super::IconColor>,
 }
 
 /// A missing section is unchanged. A null thread was removed.

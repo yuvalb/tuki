@@ -180,7 +180,11 @@ function watchZoom(listener: () => void) {
 export function Settings({
   page,
   project,
+  defaults,
+  initialRoot,
 }: {
+  defaults?: (root: string) => void;
+  initialRoot?: string;
   page: Exclude<SettingsPage, "permissions" | "shortcuts">;
   project?: string;
 }) {
@@ -380,7 +384,7 @@ export function Settings({
     case "threads":
       return (
         <>
-          <DefaultModel />
+          <DefaultModel initialRoot={initialRoot} />
           {host.platform?.capabilities.configureAgents && <AccountAccessDefaults />}
           <section className="prefs-section" data-setting="threads">
             <h2>Recovery</h2>
@@ -459,7 +463,7 @@ export function Settings({
         </>
       );
     case "projects":
-      return <ProjectSettings initialProject={project} />;
+      return <ProjectSettings initialProject={project} defaults={defaults} />;
     case "providers":
       return null;
     case "sharing":

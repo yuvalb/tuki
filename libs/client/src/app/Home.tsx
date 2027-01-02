@@ -1,3 +1,4 @@
+import { useProjectSymbol } from "../projects/ProjectIconPicker";
 import { projectActivity } from "../model/activity";
 import {
   useEffect,
@@ -20,7 +21,6 @@ import { arrangeHome, homeSections, homeThreads, moveSection } from "../model/ho
 import { useChats, useChatActions } from "../chat/store";
 import {
   usePreferences,
-  useProjectIcon,
   useProjectChoices,
   useProjectLabel,
   useViewerPreferences,
@@ -51,7 +51,7 @@ function NewPrompt() {
   const current = useChats((s) => s.threads[s.selected]?.workspace);
   const disconnected = useChats((s) => s.disconnected);
   const label = useProjectLabel("distinct");
-  const icon = useProjectIcon();
+  const symbol = useProjectSymbol();
   const sendKey = useViewerPreferences((s) => s.sendKey);
   // A project can be closed on another device after it was chosen here.
   const chosen =
@@ -111,6 +111,7 @@ function NewPrompt() {
         }}
       />
       <div className="row">
+        {chosen && !closed && symbol(chosen)}
         <select
           aria-label="Project"
           disabled={pending}
@@ -125,7 +126,7 @@ function NewPrompt() {
           <option value="">No Project</option>
           {projects.map((path) => (
             <option key={path} value={path}>
-              {[icon(path), label(path)].filter(Boolean).join(" ")}
+              {label(path)}
             </option>
           ))}
         </select>

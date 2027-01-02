@@ -94,12 +94,15 @@ test("the project dialog shows the destination and reuses the host folder flow",
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("New project").click();
   const parent = join(workspace.dir, "profile", "managed", "projects");
+  await expect(page.getByText(parent, { exact: true })).toHaveCount(0);
+  await button("Options").click();
   await expect(page.getByText(parent, { exact: true })).toBeVisible();
   await button("Use an existing folder").click();
   await expect(page.getByLabel("Folder path")).toBeVisible();
   await button("Cancel").click();
   await button("New project").click();
   await page.getByLabel("Project name").fill("Orchard");
+  await button("Options").click();
   await page.getByLabel("Initialize Git").check();
   await button("Create project").click();
   const location = page.locator(".welcome-project bdi");

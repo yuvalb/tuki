@@ -33,6 +33,12 @@ fn recovery_preserves_canonical_backups_across_versions() -> Result<()> {
     }
     // Produce canonical records as if the file had been written before the wake time.
     backup.validate()?;
+    // Older archives predate project appearances. Keep their original settings bytes.
+    backup
+        .preferences
+        .as_object_mut()
+        .unwrap()
+        .remove("projectAppearances");
     // Older exports could capture a tool before its final update.
     backup.conversations[0].entries[2]["status"] = json!("in_progress");
     for c in &mut backup.conversations[..2] {
@@ -166,6 +172,7 @@ fn migrated_roots_keep_their_identity_and_restore_gets_fresh_private_contexts() 
     linked.kind = ProjectFolderKind::Linked;
     linked.root = dir.0.join("second").to_string_lossy().into_owned();
     source.execute(RegisterFolder {
+        preferences: None,
         folder: linked,
         thread: None,
     })?;
@@ -183,7 +190,18 @@ fn migrated_roots_keep_their_identity_and_restore_gets_fresh_private_contexts() 
     backup.folders[1].id = Some("missing".into());
     assert!(backup.validate().is_err());
     let mut copy = Sqlite::open(Path::new(":memory:"))?;
-    populate(&mut copy, Backup::capture(&mut source)?)?;
+    let mut backup = Backup::capture(&mut source)?;
+    let appearance = json!({
+        "suggestedIcon":"sprout","suggestedColor":"green","icon":"mountain","color":"orange"
+    });
+    let root = root.as_str().unwrap();
+    backup.preferences["projectAppearances"][root] = appearance.clone();
+    backup.validate()?;
+    populate(&mut copy, backup)?;
+    assert_eq!(
+        copy.execute(Preferences)?["projectAppearances"][root],
+        appearance
+    );
     let restored = copy.execute(ProjectFolders)?;
     assert_ne!(restored[0]["id"], before[0]["id"]);
     assert_eq!(restored[0]["id"], restored[1]["id"]);

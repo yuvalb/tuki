@@ -226,6 +226,8 @@ struct Settings {
     project_snoozes: BTreeMap<String, SavedProjectSnooze>,
     project_titles: BTreeMap<String, String>,
     project_icons: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    project_appearances: BTreeMap<String, super::projects::appearance::ProjectAppearance>,
     overrides: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     default_model: Option<String>,

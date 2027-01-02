@@ -121,6 +121,7 @@ impl Hub {
                 &self.store,
                 crate::project::external_folder(root.clone()),
                 provider,
+                Default::default(),
             )
             .await?;
         }

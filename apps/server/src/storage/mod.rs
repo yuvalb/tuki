@@ -118,10 +118,12 @@ pub enum Operation {
         folder: Option<tuki_protocol::ProjectFolder>,
     },
     RegisterFolder {
+        preferences: Option<Value>,
         folder: tuki_protocol::ProjectFolder,
         thread: Option<Value>,
     },
     PromoteScratch {
+        preferences: Option<Value>,
         folder: tuki_protocol::ProjectFolder,
     },
     AddProject {

@@ -11,7 +11,7 @@ import { ThreadOptions } from "./ThreadOptions";
 import { modelName } from "../chat/modelChoices";
 import { folderLabel } from "./ProjectSettings";
 
-export function DefaultModel() {
+export function DefaultModel({ initialRoot = "" }: { initialRoot?: string }) {
   const {
     provider,
     overrides,
@@ -24,7 +24,7 @@ export function DefaultModel() {
   const providerName = useProviderName();
   const folders = useChats((s) => s.projectFolders);
   const projects = folders?.filter((folder) => folder.id !== null) ?? [];
-  const [root, setRoot] = useState("");
+  const [root, setRoot] = useState(initialRoot);
   const scope = projects.some((folder) => folder.root === root) ? root : "";
   const parent = primaryRoot(folders, scope);
   const inherited = parent !== scope && overrides[parent];

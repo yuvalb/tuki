@@ -1,4 +1,6 @@
-import type { ProjectResource, Workflow } from "@tuki/protocol";
+import { useState } from "react";
+import { ProjectIconPicker } from "../projects/ProjectIconPicker";
+import type { ProjectAppearanceEdit, ProjectResource, Workflow } from "@tuki/protocol";
 import { expect, within, waitFor } from "storybook/test";
 import preview from "../../.storybook/preview";
 import { App } from "./App";
@@ -292,8 +294,46 @@ export const ProjectLocation = meta.story({
   play: async ({ userEvent }) => {
     const dialog = within(document.body);
     await userEvent.type(await dialog.findByLabelText("Project name"), "Trail guide");
+    await userEvent.click(dialog.getByRole("button", { name: "Options" }));
     await expect(dialog.getByRole("button", { name: "Use an existing folder" })).toBeEnabled();
     await expect(dialog.getByLabelText("Initialize Git")).not.toBeChecked();
+  },
+});
+
+export const ProjectPicker = meta.story({
+  tags: ["phone"],
+  render: function Example() {
+    const [choice, setChoice] = useState<ProjectAppearanceEdit>({});
+    return (
+      <ProjectIconPicker
+        name="Garden planner"
+        value={choice}
+        onChange={setChoice}
+        disabled={false}
+      />
+    );
+  },
+  play: async ({ canvas, userEvent }) => {
+    const ui = within(document.body);
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Icon and color for Garden planner" }),
+    );
+    const color = await ui.findByRole("radio", { name: "Green" });
+    await expect(color).toBeChecked();
+    await userEvent.click(color);
+    const reset = ui.getByRole("button", { name: "Use automatic color" });
+    await expect(reset).toBeEnabled();
+    await expect(ui.getByRole("button", { name: "Automatic icon" })).toBeDisabled();
+    await userEvent.click(reset);
+    await expect(reset).toBeDisabled();
+    await expect(reset).toHaveAccessibleName("Automatic color");
+    const sprout = await ui.findByRole("gridcell", { name: "Sprout" });
+    const plane = ui.getByRole("gridcell", { name: "Plane" });
+    await userEvent.click(plane);
+    await expect(plane).toHaveAttribute("aria-current", "true");
+    await expect(sprout).toBeVisible();
+    await userEvent.click(ui.getByRole("button", { name: "Use automatic icon" }));
+    await expect(sprout).toHaveAttribute("aria-current", "true");
   },
 });
 
@@ -306,14 +346,14 @@ export const ProjectCreation = meta.story({
     const dialog = within(document.body);
     const create = await dialog.findByRole("button", { name: "Create project" });
     await expect(create).toBeDisabled();
+    await expect(dialog.queryByText("D:/Tuki/projects")).toBeNull();
+    await userEvent.click(dialog.getByRole("button", { name: "Options" }));
     await expect(dialog.getByText("D:/Tuki/projects")).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Use an existing folder" })).toBeEnabled();
     await userEvent.type(dialog.getByLabelText("Project name"), " Workshop ");
     const git = dialog.getByLabelText("Initialize Git");
     await expect(git).not.toBeChecked();
-    await expect(git).toHaveAccessibleDescription(/enable Git later/);
     await userEvent.click(git);
-    await expect(git).toHaveAccessibleDescription(/Nothing is published/);
     request.mockRejectedValueOnce(new Error("Folder unavailable"));
     await userEvent.click(create);
     await expect(await dialog.findByRole("alert")).toHaveTextContent("Folder unavailable");

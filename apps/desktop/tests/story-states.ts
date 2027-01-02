@@ -1156,13 +1156,14 @@ export async function checkStoryResult(page: Page, id: string) {
     case "preferences-settings--notifications-error":
       return expect(alert).toContainText("Check your system settings");
     case "preferences-settings--project-display-saved":
-      await expect(page.getByRole("radio", { name: "Rocket" })).toBeChecked();
-      return expect(page.locator('#display-project option[value="maps"]')).toHaveText(
-        /^Launch map/,
+      await expect(button("Launch map")).toBeVisible();
+      return expect(page.locator(".project-display .lucide-rocket")).toHaveAttribute(
+        "data-color",
+        "teal",
       );
     case "preferences-settings--project-display-cleared":
-      await expect(page.getByRole("radio", { name: "Default folder" })).toBeChecked();
-      return expect(page.locator('#display-project option[value="maps"]')).toHaveText(/^Atlas/);
+      await expect(page.locator(".legacy-project-icon")).toHaveCount(0);
+      return expect(button("Atlas")).toBeVisible();
     case "preferences-settings--project-display-pending":
       await expect(button("Saving…")).toBeDisabled();
       return expect(page.getByLabel("Display name")).toBeDisabled();
@@ -1171,7 +1172,7 @@ export async function checkStoryResult(page: Page, id: string) {
       await expect(page.getByLabel("Display name")).toHaveValue("Field maps");
       return expect(button("Save changes")).toBeEnabled();
     case "preferences-settings--project-display-offline":
-      await expect(page.getByRole("radio", { name: "Saved icon ME" })).toBeChecked();
+      await expect(page.locator(".legacy-project-icon")).toHaveText("ME");
       return expect(button("Save changes")).toBeDisabled();
     case "preferences-settings--project-display-empty":
       return expect(page.getByText("Open a project to customize its name and icon.")).toBeVisible();

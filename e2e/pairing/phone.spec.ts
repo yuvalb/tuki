@@ -579,10 +579,10 @@ test.describe("New thread on a narrow phone", () => {
       const projects = desktop.getByRole("region", { name: "Projects" });
       const alias = "OrchardConservationAndRestorationPlanning";
       for (const region of regions) {
-        const option = projects.getByRole("option").filter({ hasText: join(region, "Orchard") });
-        await projects
-          .getByLabel("Project", { exact: true })
-          .selectOption(await option.elementHandle());
+        const option = projects
+          .locator(".project-rename")
+          .and(desktop.getByTitle(new RegExp(region + "[\\\\/]Orchard$")));
+        await option.click();
         await projects.getByRole("textbox", { name: "Display name" }).fill(alias);
         await projects.getByRole("button", { name: "Save changes" }).click();
         await expect(option).toContainText(alias);
@@ -652,10 +652,14 @@ test.describe("New thread on a narrow phone", () => {
       await button(desktop, "Settings").click();
       await desktop.getByRole("button", { name: "Projects", exact: true }).click();
       const projects = desktop.getByRole("region", { name: "Projects" });
+      await projects.locator(".project-rename").first().click();
       await projects.getByRole("textbox", { name: "Display name" }).fill(alias);
-      await projects.getByRole("radio", { name: "Rocket" }).check();
+      await projects.locator(".icon-trigger").click();
+      await desktop.getByRole("combobox", { name: "Search icons" }).fill("rocket");
+      await desktop.getByRole("gridcell", { name: "Rocket", exact: true }).click();
+      await desktop.getByRole("button", { name: "Done", exact: true }).click();
       await projects.getByRole("button", { name: "Save changes" }).click();
-      await expect(projects.locator("option:checked")).toContainText(alias);
+      await expect(projects.locator(".project-rename").first()).toContainText(alias);
       await desktop.keyboard.press("Escape");
       await expect(desktop.locator(".welcome h1")).toHaveText(alias);
       await expect(header).toHaveText("No Project");
@@ -664,10 +668,11 @@ test.describe("New thread on a narrow phone", () => {
       await expect(phone.getByRole("menuitemradio", { name: "No Project" })).toBeChecked();
       const choice = phone.getByRole("menuitemradio", { name: alias, exact: true });
       await expect(choice).toHaveAttribute("title", workspace.dir);
-      await expect(choice.getByText("🚀", { exact: true })).toBeVisible();
+      await expect(choice.locator(".lucide-rocket")).toBeVisible();
       await choice.tap();
       await expect(picker).toHaveAccessibleName(alias);
-      await expect(header).toHaveText("🚀 " + alias);
+      await expect(header).toHaveText(alias);
+      await expect(header.locator(".lucide-rocket")).toBeVisible();
       await expect(phone.locator(".welcome h1")).toHaveAttribute("title", workspace.dir);
       const branch = phone.locator(".welcome .parrot-branch");
       await expect(branch).toBeVisible();

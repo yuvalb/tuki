@@ -75,7 +75,13 @@ for (const name of [
       await click("Settings");
       await click(name === "Display name" ? "Projects" : "Lab");
       if (name === "Display name") {
+        await p.locator(".project-rename").first().click();
+        await field(p, name).fill("Temporary");
+        await field(p, name).press("Escape");
+        await expect(p.locator(".project-rename").first()).toBeFocused();
+        await p.locator(".project-rename").first().click();
         await field(p, name).fill("Trails");
+        await click("General");
         await escape(p);
         await click("Settings");
         await click("Projects");

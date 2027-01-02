@@ -7,6 +7,7 @@ impl Hub {
         let store = &self.store;
         // Legacy clients never owned command definitions or repository membership.
         if let Some(map) = value.as_object_mut() {
+            map.remove("projectAppearances");
             map.remove("projectActions");
             map.remove("unattendedActions");
             map.remove("accessDefaults");
@@ -26,12 +27,19 @@ impl Hub {
         let mut d = self.data.lock().await;
         if store.run(Preferences).await?.is_null() {
             preferences::migrate_theme(&mut value);
+            let mut prefs = preferences::loaded(&value);
+            for folder in &d.folders {
+                super::projects::appearance::assign(&mut prefs, folder, Default::default())?;
+            }
+            if value.is_object() {
+                value["projectAppearances"] = prefs["projectAppearances"].clone();
+            }
             store
                 .run(SavePreferences {
                     value: value.clone(),
                 })
                 .await?;
-            d.apply_preferences(preferences::loaded(&value));
+            d.apply_preferences(prefs);
         }
         Ok(())
     }

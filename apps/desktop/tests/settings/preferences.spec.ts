@@ -21,7 +21,7 @@ test("settings persist and project defaults apply to new threads", async ({
     .getByRole("button", { name: /(\+ |⌘)Enter$/ })
     .click();
   await page.getByRole("button", { name: "Projects", exact: true }).click();
-  await expect(page.locator("#display-project")).toHaveAttribute("title", workspace);
+  await expect(page.locator(".project-rename").first()).toHaveAttribute("title", workspace);
   await button("Threads").click();
   const model = page.getByRole("button", { name: "Default model", exact: true });
   await model.click();

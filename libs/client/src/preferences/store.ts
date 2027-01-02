@@ -35,9 +35,3 @@ export function useProjectLabel(mode: ProjectLabelMode = "name") {
   const folders = useChats((s) => s.projectFolders);
   return useMemo(() => projectLabels(folders, titles, mode), [folders, titles, mode]);
 }
-
-export function useProjectIcon() {
-  const icons = usePreferences((s) => s.projectIcons);
-  const folders = useChats((s) => s.projectFolders);
-  return (root: string) => icons[root] ?? icons[primaryRoot(folders, root)];
-}

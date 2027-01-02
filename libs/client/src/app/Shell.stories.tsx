@@ -158,6 +158,12 @@ export const LinkedComputers = meta.story({
       linked: {
         studio: {
           ...studioHost,
+          projects: studioHost.projects.map((p) => ({
+            ...p,
+            snoozed: true,
+            symbol: "mountain",
+            color: "orange",
+          })),
           threads: {
             [thread.id]: { ...remote.get(thread.id)!, waiting: false, busy: false },
             detour: { ...remote.get("detour")!, waiting: true },
@@ -167,6 +173,10 @@ export const LinkedComputers = meta.story({
     });
     useChats.setState({ hosts });
     await waitFor(() => expect(chats).toHaveTextContent("Needs attention"));
+    await expect(studio.querySelector("summary .lucide-mountain")).toHaveAttribute(
+      "data-color",
+      "orange",
+    );
     await userEvent.click(within(studio).getByText("Trails"));
     await expect(studio.querySelector("summary")).toHaveAccessibleDescription("1 need attention");
     await expect(within(studio).getByText("1")).toBeVisible();
@@ -616,7 +626,8 @@ export const CreatingProject = meta.story({
       git: false,
     });
     await expect(name).toBeDisabled();
-    await expect(ui.getByLabelText("Initialize Git")).toBeDisabled();
+    await expect(ui.getByRole("button", { name: "Options" })).toBeDisabled();
+    await expect(ui.getByRole("button", { name: "Icon and color for Guidebook" })).toBeDisabled();
     await expect(ui.getByRole("button", { name: /Creating/ })).toBeDisabled();
     await expect(ui.getByRole("button", { name: "Cancel" })).toBeDisabled();
     await userEvent.keyboard("{Escape}");

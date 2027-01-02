@@ -31,9 +31,10 @@ test("the same side chat code identifies each approval and each answer", async (
     await button(desktop, "Settings").click();
     await desktop.getByRole("button", { name: "Projects", exact: true }).click();
     const projects = desktop.getByRole("region", { name: "Projects" });
+    await projects.locator(".project-rename").first().click();
     await projects.getByRole("textbox", { name: "Display name" }).fill("Atlas");
     await projects.getByRole("button", { name: "Save changes" }).click();
-    await expect(projects.locator("option:checked")).toContainText("Atlas");
+    await expect(projects.locator(".project-rename").first()).toContainText("Atlas");
     await desktop.keyboard.press("Escape");
     await main(desktop).fill(parent);
     await main(desktop).press("Enter");

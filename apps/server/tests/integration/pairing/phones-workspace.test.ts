@@ -652,6 +652,11 @@ test("only the owner can issue a workspace grant and the terminal is a separate 
     { type: "dismissResource", projectId: project.id, revision: "old" },
     { type: "setProjectDisplay", projectId: project.id, title: "Denied" },
     {
+      type: "setProjectDisplay",
+      projectId: project.id,
+      appearance: { color: "green", icon: "rocket" },
+    },
+    {
       type: "pinPhrase",
       content: { slot: 1, text: "Review this", icon: "bug", color: "default" },
     },

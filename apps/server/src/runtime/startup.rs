@@ -293,8 +293,14 @@ async fn restore(
         Startup::Resume => data.latest_available().await,
         Startup::OpenProject => data.latest(Some(&root)),
         Startup::Scratch(folder) => Some(
-            data.register_conversation(store, folder.clone(), None, String::new())
-                .await?,
+            data.register_conversation(
+                store,
+                folder.clone(),
+                None,
+                String::new(),
+                Default::default(),
+            )
+            .await?,
         ),
     };
     // Never start an unrelated chat in an old scratch directory, even
@@ -311,6 +317,7 @@ async fn restore(
                 projects::scratch_folder().await?,
                 None,
                 String::new(),
+                Default::default(),
             )
             .await?
         }

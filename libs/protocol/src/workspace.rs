@@ -161,10 +161,16 @@ pub enum WorkspaceCommand {
         draft: String,
     },
     CreateProject {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        appearance: Option<ProjectAppearanceEdit>,
         name: String,
         git: bool,
     },
     PromoteScratch {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        appearance: Option<ProjectAppearanceEdit>,
         thread_id: String,
         name: String,
     },
@@ -516,6 +522,9 @@ pub enum WorkspaceCommand {
     ResetPreferences,
     #[ts(optional_fields)]
     SetProjectDisplay {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        appearance: Option<ProjectAppearanceEdit>,
         project_id: String,
         #[serde(
             default,

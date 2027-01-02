@@ -319,7 +319,11 @@ impl Storage for Sqlite {
                     [],
                 );
             }
-            WriteBoard { thread, previous, board } => {
+            WriteBoard {
+                thread,
+                previous,
+                board,
+            } => {
                 // Compare and write in one statement, including creation and withdrawal.
                 let changed = match (previous, board) {
                     (None, Some(row)) => db.execute(
@@ -410,13 +414,19 @@ impl Storage for Sqlite {
                 return profile::commit(tx, field(&thread, "id")?, profile);
             }
 
-            SaveTaskBlockers { thread, position, task, blockers } => {
+            SaveTaskBlockers {
+                thread,
+                position,
+                task,
+                blockers,
+            } => {
                 // Completion can move the receipt. Never write into a reused position.
                 if db.execute(
                     "UPDATE entries SET data=json_set(data,'$.delegatedRun.blockers',json(?))
                      WHERE thread=? AND position=? AND json_extract(data,'$.delegatedRun.id')=?",
                     params![serde_json::to_string(&blockers)?, thread, position, task],
-                )? != 1 {
+                )? != 1
+                {
                     return Err("Task receipt changed. Refresh and try again.".into());
                 }
             }
@@ -428,9 +438,19 @@ impl Storage for Sqlite {
                 );
             }
             ProjectResources { project } => {
-                return many(db,"SELECT json_array(target,json(data)) FROM project_resources WHERE project=?", [project]);
+                return many(
+                    db,
+                    "SELECT json_array(target,json(data)) FROM project_resources WHERE project=?",
+                    [project],
+                );
             }
-            SaveProjectResource { project, root, key, data, previous } => {
+            SaveProjectResource {
+                project,
+                root,
+                key,
+                data,
+                previous,
+            } => {
                 let tx = db.transaction()?;
                 if let Some(old) = previous.filter(|old| old != &key) {
                     // A thread can still link the old target after a project-level move.
@@ -438,14 +458,20 @@ impl Storage for Sqlite {
                         VALUES(?1,(SELECT root FROM project_folders WHERE json_extract(data,'$.id')=?1 AND json_extract(data,'$.primary')=1),?2,NULL)
                         ON CONFLICT(project,target) DO UPDATE SET data=NULL",params![project,old])?;
                 }
-                let creation=data.as_ref().is_some_and(|r|r.source==tuki_protocol::ResourceSource::Created);
+                let creation = data
+                    .as_ref()
+                    .is_some_and(|r| r.source == tuki_protocol::ResourceSource::Created);
                 tx.execute("INSERT INTO project_resources(project,root,target,data) VALUES(?,?,?,?)
                     ON CONFLICT(project,target) DO UPDATE SET data=excluded.data,root=excluded.root WHERE NOT ?",
                     params![project,root,key,data.map(|d|serde_json::to_string(&d)).transpose()?,creation])?;
                 tx.commit()?;
             }
             ProjectFolders => {
-                return many(db, "SELECT f.data FROM projects p JOIN project_folders f ON f.root=p.root ORDER BY p.rowid", []);
+                return many(
+                    db,
+                    "SELECT f.data FROM projects p JOIN project_folders f ON f.root=p.root ORDER BY p.rowid",
+                    [],
+                );
             }
             AddProject { root } => {
                 let tx = db.transaction()?;
@@ -454,20 +480,32 @@ impl Storage for Sqlite {
                 }
                 tx.commit()?;
             }
-            HomeDraft { request, fingerprint } => {
-                let receipt = db.query_row(
-                    "SELECT fingerprint, thread FROM home_drafts WHERE request=?",
-                    [request],
-                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
-                ).optional()?;
-                let Some((saved, id)) = receipt else { return Ok(Value::Null) };
+            HomeDraft {
+                request,
+                fingerprint,
+            } => {
+                let receipt = db
+                    .query_row(
+                        "SELECT fingerprint, thread FROM home_drafts WHERE request=?",
+                        [request],
+                        |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
+                    )
+                    .optional()?;
+                let Some((saved, id)) = receipt else {
+                    return Ok(Value::Null);
+                };
                 if saved != fingerprint {
                     return Err("This request belongs to a different prompt or viewer.".into());
                 }
                 // Deletion must not turn an old retry into a new conversation.
                 return Ok(Value::String(id.ok_or("The original thread was deleted.")?));
             }
-            CreateHomeDraft { request, fingerprint, thread, folder } => {
+            CreateHomeDraft {
+                request,
+                fingerprint,
+                thread,
+                folder,
+            } => {
                 let tx = db.transaction()?;
                 if let Some(folder) = folder {
                     register_folder(&tx, &folder, Some(&thread))?;
@@ -480,18 +518,33 @@ impl Storage for Sqlite {
                 )?;
                 tx.commit()?;
             }
-            RegisterFolder { folder, thread } => {
+            RegisterFolder {
+                folder,
+                thread,
+                preferences,
+            } => {
                 let tx = db.transaction()?;
                 register_folder(&tx, &folder, thread.as_ref())?;
+                if let Some(prefs) = preferences {
+                    put_preferences(&tx, &prefs)?;
+                }
                 tx.commit()?;
             }
-            PromoteScratch { folder } => {
-                if db.execute(
+            PromoteScratch {
+                folder,
+                preferences,
+            } => {
+                let tx = db.transaction()?;
+                if tx.execute(
                     "UPDATE project_folders SET data=? WHERE root=? AND json_extract(data,'$.kind')='scratch'",
                     params![serde_json::to_string(&folder)?, folder.root],
                 )? != 1 {
                     return Err("This conversation already belongs to a project.".into());
                 }
+                if let Some(prefs) = preferences {
+                    put_preferences(&tx, &prefs)?;
+                }
+                tx.commit()?;
             }
             UnregisterProject {
                 root,
@@ -539,12 +592,19 @@ impl Storage for Sqlite {
                     let name: String = tx.query_row(
                         "SELECT json_extract(data,'$.name') FROM project_folders
                          WHERE json_extract(data,'$.id')=? AND json_extract(data,'$.primary')=1",
-                        [&project_id], |r| r.get(0),
+                        [&project_id],
+                        |r| r.get(0),
                     )?;
-                    put_folder(&tx, &ProjectFolder {
-                        root: root.to_owned(), id: Some(project_id), name,
-                        primary: false, kind: ProjectFolderKind::Worktree,
-                    })?;
+                    put_folder(
+                        &tx,
+                        &ProjectFolder {
+                            root: root.to_owned(),
+                            id: Some(project_id),
+                            name,
+                            primary: false,
+                            kind: ProjectFolderKind::Worktree,
+                        },
+                    )?;
                 }
                 if let Some(preferences) = preferences {
                     tx.execute(
@@ -641,7 +701,11 @@ impl Storage for Sqlite {
             }
             Preferences => return one(db, "SELECT data FROM preferences", []),
             SavePreferences { value } => put_preferences(db, &value)?,
-            PauseAutomations { preferences, schedules, workflows } => {
+            PauseAutomations {
+                preferences,
+                schedules,
+                workflows,
+            } => {
                 let tx = db.transaction()?;
                 put_preferences(&tx, &preferences)?;
                 for (sql, items) in [
@@ -686,7 +750,12 @@ impl Storage for Sqlite {
                 }
                 return Ok(Value::Array(threads));
             }
-            LoadProfile { thread_id, before, turn, limit } => {
+            LoadProfile {
+                thread_id,
+                before,
+                turn,
+                limit,
+            } => {
                 return profile::load(db, &thread_id, before.as_deref(), turn.as_deref(), limit);
             }
             BackupProfile { thread_id } => return profile::backup(db, &thread_id),
@@ -700,7 +769,10 @@ impl Storage for Sqlite {
                 let mut rows = stmt.query([&keys])?;
                 while let Some(row) = rows.next()? {
                     let id: String = row.get(0)?;
-                    batch[&id]["entries"].as_array_mut().unwrap().push(history_entry(&id, row.get(1)?, row.get(2)?)?);
+                    batch[&id]["entries"]
+                        .as_array_mut()
+                        .unwrap()
+                        .push(history_entry(&id, row.get(1)?, row.get(2)?)?);
                 }
                 let mut stmt = db.prepare("SELECT thread, data FROM outbox WHERE thread IN (SELECT value FROM json_each(?))")?;
                 let mut rows = stmt.query([&keys])?;
@@ -712,7 +784,9 @@ impl Storage for Sqlite {
                 return Ok(Value::Object(batch));
             }
             Entries { id } => {
-                let mut stmt = db.prepare("SELECT position, data FROM entries WHERE thread=? ORDER BY position")?;
+                let mut stmt = db.prepare(
+                    "SELECT position, data FROM entries WHERE thread=? ORDER BY position",
+                )?;
                 let mut rows = stmt.query([&id])?;
                 let mut entries = Vec::new();
                 while let Some(row) = rows.next()? {
@@ -721,7 +795,10 @@ impl Storage for Sqlite {
                 return Ok(Value::Array(entries));
             }
             Outbox { id } => {
-                return checked_outbox(&id, one(db, "SELECT data FROM outbox WHERE thread=?", [&id])?);
+                return checked_outbox(
+                    &id,
+                    one(db, "SELECT data FROM outbox WHERE thread=?", [&id])?,
+                );
             }
             Usage { start } => {
                 return many(
@@ -731,7 +808,12 @@ impl Storage for Sqlite {
                 );
             }
             SaveUsage { usage } => put_usage(db, &usage)?,
-            Truncate { thread, outbox, positions, notice } => {
+            Truncate {
+                thread,
+                outbox,
+                positions,
+                notice,
+            } => {
                 let tx = db.transaction()?;
                 put_conversation(&tx, &thread, outbox, notice.into_iter().collect())?;
                 let id = field(&thread, "id")?;
@@ -791,13 +873,20 @@ impl Storage for Sqlite {
                                            '$.organization',json_extract(?1,'$.organization'))
                              ELSE json_patch(data,?1) END WHERE id=?2",
                         params![fields.to_string(), id],
-                    )? != 1 {
+                    )? != 1
+                    {
                         return Err("Thread no longer exists.".into());
                     }
                 }
                 tx.commit()?;
             }
-            ArchiveThreads { ids, boards, owner, archived, replacement } => {
+            ArchiveThreads {
+                ids,
+                boards,
+                owner,
+                archived,
+                replacement,
+            } => {
                 let tx = db.transaction()?;
                 check_boards(&tx, boards)?;
                 for id in ids {
@@ -818,7 +907,12 @@ impl Storage for Sqlite {
                 }
                 tx.commit()?;
             }
-            Remove { ids, boards, parent, replacement } => {
+            Remove {
+                ids,
+                boards,
+                parent,
+                replacement,
+            } => {
                 let tx = db.transaction()?;
                 check_boards(&tx, boards)?;
                 for id in ids {
@@ -902,6 +996,9 @@ mod tests {
                 "id":"t","organization":manual,"pinned":true,"draft":"keep"
             }])
         );
+        let settled = json!({"type":"settled"});
+        db.execute(update(json!({"organization":settled})))?;
+        assert_eq!(db.execute(Threads)?[0]["organization"], settled);
         db.execute(update(json!({"organization":null})))?;
         assert_eq!(
             db.execute(Threads)?,
@@ -962,6 +1059,7 @@ mod tests {
         let mut db = Sqlite::open(Path::new(":memory:"))?;
         let row = json!({"workspace":"sample", "id":"source"});
         db.execute(RegisterFolder {
+            preferences: None,
             folder: external_folder("sample".into()),
             thread: Some(row.clone()),
         })?;
@@ -1009,6 +1107,7 @@ mod tests {
         let folder = external_folder("sample".into());
         let original = json!({"workspace":"sample", "id":"first"});
         let add = |thread| RegisterFolder {
+            preferences: None,
             folder: folder.clone(),
             thread: Some(thread),
         };

@@ -165,6 +165,11 @@ const fixtures: Record<string, Fixture> = {
     crop: ".composer-area",
     width: 760,
   },
+  "project-display": {
+    story: "preferences-settings--project-display-saved",
+    crop: ".prefs-section[data-setting=display]",
+    width: 960,
+  },
   "project-location": {
     story: "workspace-client--project-location",
     crop: ".dialog",

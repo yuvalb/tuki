@@ -148,6 +148,7 @@ pub(super) fn loaded(value: &Value) -> Value {
         "projectTitles",
         "projectSnoozes",
         "projectIcons",
+        "projectAppearances",
         "customThemes",
         "projectActions",
         "unattendedActions",
@@ -346,6 +347,18 @@ impl Data {
         let mut saved = std::mem::take(&mut self.preferences);
         let theme_changed = migrate_theme(&mut saved);
         self.preferences = loaded(&saved);
+        let mut assigned = false;
+        for folder in &self.folders {
+            if self.preferences["projectAppearances"][&folder.root].is_null() {
+                assigned |= super::projects::appearance::assign(
+                    &mut self.preferences,
+                    folder,
+                    Default::default(),
+                )?;
+            }
+        }
+        // A missing preferences row is the desktop legacy import signal.
+        let assigned = assigned && saved.is_object();
         if legacy_workflows || legacy_tasks {
             if legacy_workflows {
                 self.preferences["labWorkflows"] = json!(true);
@@ -354,8 +367,10 @@ impl Data {
                 self.preferences["labScheduledTasks"] = json!(true);
             }
             saved = self.preferences.clone();
+        } else if assigned {
+            saved["projectAppearances"] = self.preferences["projectAppearances"].clone();
         }
-        if legacy_workflows || legacy_tasks || theme_changed {
+        if legacy_workflows || legacy_tasks || assigned || theme_changed {
             store.run(SavePreferences { value: saved }).await?;
         }
         Ok(())
@@ -413,6 +428,7 @@ impl Data {
         for key in [
             "projectTitles",
             "projectIcons",
+            "projectAppearances",
             "overrides",
             "modelOverrides",
             "threadDefaults",
@@ -611,6 +627,14 @@ impl Data {
         }
         let mut prefs = self.preferences.clone();
         apply_override(&mut prefs, "projectTitles", root, title);
+        if icon.is_some()
+            && let Some(a) = prefs
+                .get_mut("projectAppearances")
+                .and_then(|all| all.get_mut(root))
+                .and_then(Value::as_object_mut)
+        {
+            a.remove("icon");
+        }
         apply_override(&mut prefs, "projectIcons", root, icon);
         if provider.is_some() {
             apply_override(&mut prefs, "modelOverrides", root, Some(None));
@@ -625,11 +649,26 @@ impl Data {
         project_id: &str,
         title: Option<Option<String>>,
         icon: Option<Option<String>>,
+        appearance: Option<tuki_protocol::ProjectAppearanceEdit>,
     ) -> Result<()> {
         let project = self
             .project_by_id(project_id)
             .ok_or("Project is no longer registered.")?;
-        let next = self.patched_project_preferences(&project.root, title, icon, None)?;
+        if icon.is_some() && appearance.as_ref().is_some_and(|edit| edit.icon.is_some()) {
+            return Err("Choose only one project icon.".into());
+        }
+        let mut next = if title.is_some() || icon.is_some() || appearance.is_none() {
+            self.patched_project_preferences(&project.root, title, icon, None)?
+        } else {
+            self.check_project(&project.root)?;
+            self.preferences.clone()
+        };
+        if let Some(edit) = appearance {
+            if edit == Default::default() {
+                return Err("Specify an icon or color.".into());
+            }
+            super::projects::appearance::assign(&mut next, project, edit)?;
+        }
         self.save_preferences(store, next).await
     }
 
@@ -920,6 +959,35 @@ mod tests {
             data.preferences_without(|_| false)["agentChanges"],
             data.preferences["agentChanges"]
         );
+    }
+
+    #[tokio::test]
+    async fn assigning_project_appearance_preserves_unrelated_saved_preferences() -> Result<()> {
+        let store = Store::in_memory();
+        let mut data = Data::default();
+        data.folders.push(tuki_protocol::ProjectFolder {
+            id: Some("garden".into()),
+            root: "garden".into(),
+            name: "Garden".into(),
+            primary: true,
+            kind: tuki_protocol::ProjectFolderKind::External,
+        });
+        data.load_preferences(&store, &[]).await?;
+        assert!(store.run(Preferences).await?.is_null());
+
+        // The runtime substitutes the default for a missing palette. Keep the saved choice.
+        data.preferences = json!({"theme":"fog","fontSize":20});
+        data.load_preferences(&store, &[]).await?;
+        assert_eq!(data.preferences["theme"], "tuki");
+        let mut saved = store.run(Preferences).await?;
+        let appearances = saved
+            .as_object_mut()
+            .unwrap()
+            .remove("projectAppearances")
+            .unwrap();
+        assert_eq!(appearances["garden"]["suggestedIcon"], "sprout");
+        assert_eq!(saved, json!({"theme":"fog","fontSize":20}));
+        Ok(())
     }
 
     #[tokio::test]

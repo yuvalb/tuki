@@ -123,6 +123,15 @@ test("a linked host lists projects and live status without opening a thread", as
     icon: "🗺",
   });
   await t.waitFor(() => assert.equal(list()?.projects?.[0]?.title, "Atlas maps"), wait);
+  await studio.owner.request({
+    type: "setProjectDisplay",
+    projectId: folderShown!.id!,
+    appearance: { icon: "mountain", color: "orange" },
+  });
+  await t.waitFor(() => assert.equal(list()?.projects?.[0]?.symbol, "mountain"), wait);
+  assert.equal(list()?.projects?.[0]?.snoozed, true);
+  assert.equal(list()?.projects?.[0]?.color, "orange");
+  assert.equal(list()?.projects?.[0]?.icon, undefined);
   await studio.manage({ action: "rename", name: "Workshop" });
   await t.waitFor(() => assert.equal(list()?.name, "Workshop"), wait);
   const sent = JSON.stringify(laptop.owner.views);

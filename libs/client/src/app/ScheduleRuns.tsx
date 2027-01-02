@@ -10,7 +10,7 @@ export function ScheduleRuns({
 }: {
   title: string;
   runs: Thread[];
-  project: string;
+  project: ReactNode;
   renderRun: (thread: Thread) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
