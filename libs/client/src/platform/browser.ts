@@ -1,4 +1,4 @@
-export type { BrowserState, BrowserTab } from "@tuki/protocol";
+export type { BrowserTab } from "@tuki/protocol";
 
 export type BrowserShortcut =
   | "location"

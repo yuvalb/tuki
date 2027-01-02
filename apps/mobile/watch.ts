@@ -40,7 +40,7 @@ interface AskField {
   options?: { value: string; title: string }[];
 }
 
-export interface WatchAsk {
+interface WatchAsk {
   id: string;
   type: "permission" | "question";
   title: string;
@@ -84,7 +84,7 @@ type Socket = Pick<WebSocket, "send" | "close"> & {
 type Permission = Extract<ServerMessage, { type: "permission" }>;
 type Question = Extract<ServerMessage, { type: "question" }>;
 
-export const listLimit = 20;
+const listLimit = 20;
 const answerLimit = 3000;
 const messageLimit = 300;
 const messageCount = 6;

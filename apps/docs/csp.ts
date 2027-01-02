@@ -6,7 +6,7 @@ import type { AstroIntegration } from "astro";
 // Starlight sets the theme and restores the sidebar with inline scripts that Astro's own CSP
 // does not hash. After the build, give each page a policy that allows exactly its inline
 // scripts. public/_headers holds the directives a meta tag cannot carry.
-export function inlineScriptPolicy(html: string) {
+function inlineScriptPolicy(html: string) {
   const hashes = new Set<string>();
   for (const [, attributes = "", body = ""] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
     if (/\ssrc=/.test(attributes)) continue;
@@ -17,7 +17,7 @@ export function inlineScriptPolicy(html: string) {
   return ["script-src 'self' 'wasm-unsafe-eval'", beacon, beacon + "/", ...hashes].join(" ");
 }
 
-export function addPolicy(html: string) {
+function addPolicy(html: string) {
   const head = /<head>(\s*<meta charset="utf-8">)?/i.exec(html);
   if (!head) throw new Error("Page has no <head> for its script policy");
   const meta = `<meta http-equiv="content-security-policy" content="${inlineScriptPolicy(html)}">`;

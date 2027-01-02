@@ -8,7 +8,7 @@ import { signInStatus, type AgentGroup } from "../agents/agents";
 import { AddAccount, RenameAccount, RemoveAccount } from "./AccountDialogs";
 import { useHost } from "../host/host";
 
-export type AccountRow = InstalledAgent & { account: AgentAccount };
+type AccountRow = InstalledAgent & { account: AgentAccount };
 
 function useAutomaticUpdates(installId?: string | null) {
   const host = useHost();

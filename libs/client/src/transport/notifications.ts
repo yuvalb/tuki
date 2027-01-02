@@ -36,12 +36,7 @@ function notificationContext(workspace: string, title: string, label?: (path: st
   );
 }
 
-export function threadAlert(
-  previous: Thread | undefined,
-  next: Thread,
-  mode: string,
-  visible: boolean,
-) {
+function threadAlert(previous: Thread | undefined, next: Thread, mode: string, visible: boolean) {
   if (
     visible ||
     next.transient ||

@@ -162,7 +162,7 @@ export async function downloadSpeechFile(
   }
 }
 
-export type SpeechRequest = SpeechSettings & { words?: readonly string[] };
+type SpeechRequest = SpeechSettings & { words?: readonly string[] };
 const weightsFile = (root: string, id: SpeechModel) => join(root, "ggml-" + id + ".bin");
 
 // The program reads its arguments in the Windows code page, which garbles other alphabets.

@@ -53,11 +53,6 @@ export const connection = z.object({
 
 export type Connection = z.infer<typeof connection>;
 export type Provider = Connection["provider"];
-export interface Delegation {
-  title: string;
-  task: string;
-  provider?: Provider;
-}
 export interface Visual {
   title: string;
   html: string;

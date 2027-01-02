@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { hostKey, perHost, type Host } from "../host/host.ts";
 
-export interface FileTab {
+interface FileTab {
   path: string;
   line?: number;
 }
