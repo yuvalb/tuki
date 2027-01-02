@@ -10,7 +10,7 @@ export function choice(id: string, part: string, count: number) {
   return Math.floor((((n ^ (n >>> 14)) >>> 0) / 4294967296) * count);
 }
 
-export type Pixel = readonly [x: number, y: number];
+type Pixel = readonly [x: number, y: number];
 export type Layer = { color: string; pixels: Pixel[] };
 
 const ink = "#281c36";

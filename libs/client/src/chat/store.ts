@@ -19,7 +19,7 @@ import {
   type Host,
 } from "../host/host";
 export { useChats } from "./state";
-export { anchorFor, busy, isCodex, type Conversation } from "../model/state";
+export { anchorFor, busy, type Conversation } from "../model/state";
 export const setupTarget = (thread: Thread) => ({
   provider: thread.provider,
   workspace: thread.workspace,

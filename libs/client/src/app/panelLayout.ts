@@ -6,7 +6,7 @@ const group = z.object({
   active: z.string().optional(),
   previousTool: z.string().optional(),
 });
-export type TabGroup = z.infer<typeof group>;
+type TabGroup = z.infer<typeof group>;
 // Keep the original right-hand fields so existing windows can read them.
 const schema = group.extend({
   bottom: group.optional(),

@@ -9,7 +9,7 @@ export class PastedText extends File {
   }
 }
 
-export const nativeMedia = (file: File) =>
+const nativeMedia = (file: File) =>
   /^(image\/(png|jpeg|gif|webp)|video\/(mp4|webm)|audio\/(mpeg|wav|webm|ogg|mp4))$/.test(file.type);
 
 function readAttachment(file: Blob) {

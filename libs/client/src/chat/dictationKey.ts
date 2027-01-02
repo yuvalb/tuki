@@ -1,4 +1,4 @@
-export interface Dictation {
+interface Dictation {
   start(): void;
   finish(): void;
   // False once the recording ends, even while its words are still on their way.

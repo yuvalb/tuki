@@ -44,7 +44,7 @@ export function searchIcons({ keywords }: Catalog, query: string) {
     .map(({ name }) => name);
 }
 
-export type IconRow = { title: string } | { start: number; icons: string[] };
+type IconRow = { title: string } | { start: number; icons: string[] };
 
 /** Lay sections out as heading and icon rows. Each icon keeps its place in one flat list. */
 export function iconRows(sections: [title: string, icons: string[]][], columns: number) {

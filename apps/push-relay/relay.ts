@@ -14,7 +14,7 @@ interface PushEvent {
   threadId: string;
 }
 
-export type Sender = (
+type Sender = (
   token: string,
   alert: { title: string; body: string },
   data: { threadId: string },

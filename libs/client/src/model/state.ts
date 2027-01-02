@@ -1,6 +1,5 @@
 import type { ServerMessage, ConfigOption, SlashCommand, Usage, PromptImage } from "@tuki/protocol";
 import type { Entry, Prompt, Thread } from "./model";
-import { localAgent } from "../platform/agentRegistry.ts";
 type Permission = Extract<ServerMessage, { type: "permission" | "question" }>;
 type Cursor = Extract<ServerMessage, { type: "cursor" }>;
 export function anchorFor(entry: Entry, sessionId: string | undefined) {
@@ -134,8 +133,6 @@ export interface State {
   sideChatNotices?: ReadonlyMap<string, SideChatNotice>;
   exportErrors?: ReadonlyMap<string, symbol>;
 }
-
-export const isCodex = (t: Thread) => localAgent(t.provider) === "codex";
 
 export const busy = (c: Conversation) => !!c.applyingModel || !["idle", "ready"].includes(c.status);
 export const preparing = (c: Conversation) =>

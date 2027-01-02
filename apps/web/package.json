@@ -9,7 +9,6 @@
     "@tuki/client": "workspace:*"
   },
   "devDependencies": {
-    "@playwright/test": "1.66.1",
     "@tuki/testing": "workspace:*",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
