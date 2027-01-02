@@ -70,6 +70,56 @@ test("sidebar reopens each parent's side chat and draft after switching, closing
   await check("Route plan", "Tide times");
 });
 
+test.describe("touch panel tabs", () => {
+  test.use({ hasTouch: true, viewport: { width: 1280, height: 800 } });
+
+  test("tapping the icon selects a tab and the menu closes only that tab", async ({
+    workspace,
+    page,
+  }) => {
+    await workspace.open(peer);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    const files = page.getByRole("tab", { name: "Files" });
+    const chat = page.getByRole("tab", { name: /Side chat/ });
+    await button("Side chats").tap();
+    await page.getByRole("menuitem", { name: "New side chat" }).tap();
+    await button("Add tab").tap();
+    await page.getByRole("menuitem", { name: /^Files/ }).tap();
+    await chat.tap();
+    await expect(button("Close Files tab")).toBeHidden();
+    await files.tap({ position: { x: 15, y: 14 } });
+    await expect(files).toHaveAttribute("aria-selected", "true");
+    await button("Tab actions").tap();
+    await page.getByRole("menuitem", { name: "Close tab", exact: true }).tap();
+    await expect(files).toHaveCount(0);
+    await expect(chat).toHaveAttribute("aria-selected", "true");
+  });
+});
+
+test("a touch on the leading icon selects a tab even with a mouse attached", async ({
+  workspace,
+  page,
+}) => {
+  await workspace.open(peer);
+  await page.keyboard.press("Control+Shift+e");
+  const files = page.getByRole("tab", { name: "Files" });
+  await expect(files).toBeVisible();
+  await page.getByRole("button", { name: "Add tab", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^New browser page/ }).click();
+  const close = page.getByRole("button", { name: "Close Files tab" });
+  await expect(close).toHaveCSS("opacity", "0");
+  const box = (await close.boundingBox())!;
+  const input = await page.context().newCDPSession(page);
+  await input.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+  });
+  await input.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await input.detach();
+  await expect(files).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "New page" })).toBeVisible();
+});
+
 test("middle-click closes only the targeted panel tab and keeps a blank side chat", async ({
   page: web,
   workspace,
@@ -406,6 +456,14 @@ test("Right panel tabs retain keyboard focus when a chat mounts in Electron and 
     await expect(page.getByRole("textbox", { name: "Side message" })).toBeVisible();
     await expect(chat).toBeFocused();
     await page.keyboard.press("ArrowRight");
+    await expect(files).toBeFocused();
+    await expect(files).toHaveCSS("outline-style", "solid");
+    await page.keyboard.press("Tab");
+    const closeChat = button("Close Side chat tab");
+    await expect(closeChat).toBeFocused();
+    await expect(closeChat).toHaveCSS("opacity", "1");
+    await expect(closeChat).toHaveCSS("outline-style", "solid");
+    await page.keyboard.press("Shift+Tab");
     await expect(files).toBeFocused();
     await page.keyboard.press("Delete");
     await expect(files).toHaveCount(0);

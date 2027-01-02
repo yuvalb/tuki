@@ -290,7 +290,11 @@ export function BookmarkPage({
     (key) => tabs.find((tab) => tab.key === key)!.title,
     (key) => act("select", key),
     (key) => act("close", key),
-    () => true,
+    () => ({
+      onMouseDownCapture(event) {
+        if (event.button === 0) event.preventDefault();
+      },
+    }),
   );
   const origin = page?.origin ?? new URL(url).origin;
   return (

@@ -92,6 +92,38 @@
 
 .bookmark-caption {
   container-type: inline-size;
+  .panel-tab {
+    padding: 0 33px 0 9px;
+    font-weight: 530;
+    outline-offset: -3px;
+  }
+  .panel-tab[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    inset: auto 3px 0;
+    height: 2px;
+    background: var(--accent);
+  }
+  .panel-tab-close {
+    place-self: center end;
+    margin-right: 3px;
+  }
+  .panel-tab-close .icon:hover {
+    background: var(--hover);
+  }
+  .panel-tab-close .icon svg {
+    width: 13px;
+  }
+  @media (pointer: coarse) {
+    .panel-tab {
+      padding-right: 52px;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .panel-tabs:not(:hover, :focus-within) .panel-tab-close {
+      opacity: 0;
+    }
+  }
 }
 @container (width < 310px) {
   .bookmark-caption:has(.panel-tabs) h1 {

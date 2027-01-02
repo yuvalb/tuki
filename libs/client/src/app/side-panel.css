@@ -2,7 +2,7 @@
   height: var(--bar-height);
   flex: none;
   padding: 0 8px;
-  gap: 3px;
+  gap: 4px;
   border-bottom: 1px solid var(--line);
 }
 .panel-tabs {
@@ -27,52 +27,96 @@
   position: relative;
   gap: 6px;
   min-width: 0;
-  padding: 0 33px 0 9px;
   font-size: 12px;
-  font-weight: 530;
-  outline-offset: -3px;
   color: var(--muted);
 }
 .panel-tab[aria-selected="true"] {
   color: var(--fg);
 }
-.panel-tab[aria-selected="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto 3px 0;
-  height: 2px;
-  background: var(--accent);
-}
-.panel-head .panel-tab:hover {
-  background: transparent;
-}
 .panel-tab:focus-visible {
   outline: 2px solid var(--accent);
 }
-.panel-tab-close .icon:hover {
-  background: var(--hover);
-}
 .panel-tab-close {
   grid-row: 1;
-  place-self: center end;
-  margin-right: 3px;
   z-index: 1;
 }
 .panel-tab-close .icon {
   width: 24px;
   height: 24px;
 }
-@media (pointer: coarse) {
-  .panel-head .icon {
-    min-width: var(--touch);
-    min-height: var(--touch);
+.panel-head {
+  .panel-tabs {
+    gap: 4px;
   }
   .panel-tab {
-    padding-right: 52px;
+    align-self: center;
+    height: var(--row-height);
+    padding: 0 8px;
+    border-radius: var(--control-radius);
+    font-weight: 500;
+    outline-offset: -2px;
   }
-}
-.panel-tab-close .icon svg {
-  width: 13px;
+  .panel-tab[aria-selected="true"] {
+    background: color-mix(in srgb, var(--muted) 20%, var(--bg));
+    font-weight: 600;
+  }
+  .panel-tab > svg {
+    width: 14px;
+    height: 14px;
+  }
+  .panel-tab-close,
+  .panel-tab .tab-close-hint {
+    display: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    /* The close button is separate from the tablist. Preview its location over the tab. */
+    .panel-tab:hover > svg:first-child {
+      opacity: 0;
+    }
+    .panel-tab:hover .tab-close-hint {
+      display: block;
+      position: absolute;
+      left: 8px;
+    }
+    .panel-tab-close {
+      display: block;
+      place-self: center start;
+      margin-left: 3px;
+    }
+    .panel-tab-close .icon {
+      opacity: 0;
+      transition: none;
+      outline-offset: -2px;
+    }
+    .panel-tab-close .icon:is(:hover:enabled, :focus-visible) {
+      opacity: 1;
+      color: var(--fg);
+      background: color-mix(in srgb, var(--muted) 32%, var(--bg));
+    }
+    .panel-tab-close .icon svg {
+      width: 14px;
+      height: 14px;
+    }
+    .panel-tabs[data-moving] .panel-tab-close {
+      pointer-events: none;
+    }
+  }
+  @media (pointer: coarse) {
+    .icon {
+      min-width: var(--touch);
+      min-height: var(--touch);
+    }
+  }
+  @media (forced-colors: active) {
+    .panel-tab[aria-selected="true"] {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+    .panel-tab:focus-visible {
+      outline-color: currentColor;
+    }
+  }
 }
 .panel-tab span,
 .side-menu span {
@@ -160,11 +204,6 @@
   }
   .center .topbar .spacer {
     flex: none;
-  }
-}
-@media (hover: hover) and (pointer: fine) {
-  .panel-tabs:not(:hover, :focus-within) .panel-tab-close {
-    opacity: 0;
   }
 }
 .thread-details {

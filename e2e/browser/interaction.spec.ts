@@ -1,8 +1,9 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { peer } from "@tuki/testing/paths";
+import { resizeWorkspaceWindow } from "../fixtures/desktop-window.ts";
 import { test as base } from "../fixtures/scripted-workspace.ts";
 
 const test = base.extend<{ site: { url: string; events: string[] } }>({
@@ -422,6 +423,7 @@ for (const viewer of ["desktop", "web"]) {
     async ({ workspace, page, site }) => {
       const desktop = await workspace.open(peer);
       const p = viewer === "desktop" ? desktop : page;
+      if (viewer === "desktop") await resizeWorkspaceWindow(workspace.application, p, 1024, 768);
       await button(p, "Side chats").click();
       await p.getByRole("menuitem", { name: "New side chat" }).click();
       const chat = p.getByRole("tab", { name: /Side chat/ });
@@ -444,11 +446,45 @@ for (const viewer of ["desktop", "web"]) {
       await expect(address).toHaveValue("localhost:3000/unfinished");
       const close = button(p, "Close Child tab");
       const transparent = "rgba(0, 0, 0, 0)";
+      await address.hover();
+      // Compare the settled selection color, not an intermediate transition frame.
+      await garden.evaluate(async (tab) => {
+        await Promise.all(tab.getAnimations().map((animation) => animation.finished));
+      });
+      await expect(garden).not.toHaveCSS("background-color", transparent);
+      const selected = await garden.evaluate((tab) => getComputedStyle(tab).backgroundColor);
+      const label = child.getByText("Child", { exact: true });
+      const icon = child.locator("svg").first();
+      const hint = child.locator(".tab-close-hint");
+      // Hover can scroll either tab into view. Compare positions in the strip's content.
+      const bounds = (part: Locator) =>
+        part.evaluate((node) => {
+          const { x, y, width, height } = node.getBoundingClientRect();
+          return { x: x + node.closest(".panel-tabs")!.scrollLeft, y, width, height };
+        });
+      const before = await bounds(label);
+      const mark = await bounds(icon);
+      await expect(hint).toBeHidden();
+      await expect(close).toHaveCSS("opacity", "0");
       await child.hover();
       await expect(child).toHaveCSS("background-color", transparent);
+      await expect(icon).toHaveCSS("opacity", "0");
+      await expect(hint).toBeVisible();
+      expect(await bounds(hint)).toEqual(mark);
+      await expect(garden.locator(".tab-close-hint")).toBeHidden();
+      await expect(button(p, "Close Garden tab")).toHaveCSS("opacity", "0");
+      await expect(garden).toHaveCSS("background-color", selected);
+      expect(await bounds(label)).toEqual(before);
       await close.hover();
+      const hit = await bounds(close);
+      expect(hit.x + hit.width / 2).toBeCloseTo(mark.x + mark.width / 2, 0);
+      await expect(close).toHaveCSS("opacity", "1");
       await expect(close).not.toHaveCSS("background-color", transparent);
       await expect(child).toHaveCSS("background-color", transparent);
+      await garden.hover();
+      await expect(garden).toHaveCSS("background-color", selected);
+      await expect(icon).toHaveCSS("opacity", "1");
+      expect(await bounds(label)).toEqual(before);
       await button(p, "Tab actions").click();
       await p.getByRole("menuitem", { name: "Move to bottom" }).click();
       await expect(

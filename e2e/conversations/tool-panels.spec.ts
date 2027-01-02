@@ -184,7 +184,7 @@ test("dragging and tab actions share one saved order and maximizing is temporary
   await expect(right.getByRole("tab")).toHaveText(["Files", "Changes"]);
   await action("Move right");
   await expect(right.getByRole("tab")).toHaveText(["Changes", "Files"]);
-  await tab("Files").dragTo(tab("Changes"), { targetPosition: { x: 5, y: 12 } });
+  await tab("Files").dragTo(tab("Changes"), { targetPosition: { x: 30, y: 12 } });
   await expect(right.getByRole("tab")).toHaveText(["Files", "Changes"]);
   const source = (await tab("Changes").boundingBox())!;
   await page.mouse.move(source.x + 12, source.y + 15);
@@ -199,7 +199,17 @@ test("dragging and tab actions share one saved order and maximizing is temporary
   await page.mouse.up();
   await expect(bottom.getByRole("tab")).toHaveText("Changes");
   await page.keyboard.press("Control+Shift+b");
-  await tab("New page").dragTo(tab("Changes"), { targetPosition: { x: 5, y: 12 } });
+  await expect(tab("New page")).toHaveAttribute("aria-selected", "true");
+  await tab("Files").click();
+  await expect(tab("New page")).toHaveAttribute("aria-selected", "false");
+  // Start and finish over the leading icons. A drag must not close either tab.
+  const pageSource = (await tab("New page").boundingBox())!;
+  const dropTarget = (await tab("Changes").boundingBox())!;
+  await page.mouse.move(pageSource.x + 15, pageSource.y + 14);
+  await page.mouse.down();
+  await page.mouse.move(pageSource.x + 45, pageSource.y + 14, { steps: 4 });
+  await page.mouse.move(dropTarget.x + 15, dropTarget.y + 14, { steps: 6 });
+  await page.mouse.up();
   await expect(bottom.getByRole("tab")).toHaveText(["New page", "Changes"]);
   await expect(right.getByRole("tab")).toHaveText("Files");
   await tab("Changes").click();

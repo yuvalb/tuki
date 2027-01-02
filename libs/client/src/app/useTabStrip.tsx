@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, type HTMLAttributes, type KeyboardEvent } from "react";
 import { X } from "lucide-react";
 import { revealTab } from "../revealTab";
 import { middleClickClose } from "../middleClickClose";
@@ -10,7 +10,7 @@ export function useTabStrip<T extends string | number>(
   labelFor: (id: T) => string,
   selectTab: (id: T) => void,
   closeTab: (id: T, via?: "middle") => void,
-  isPage: (id: T) => boolean,
+  closeProps: (id: T) => HTMLAttributes<HTMLDivElement>,
 ) {
   const strip = useRef<HTMLDivElement>(null);
   function focusTab(index: number) {
@@ -53,9 +53,7 @@ export function useTabStrip<T extends string | number>(
     <div
       key={id}
       className="panel-tab-close"
-      onMouseDownCapture={(event) => {
-        if (isPage(id) && event.button === 0) event.preventDefault();
-      }}
+      {...closeProps(id)}
       style={{ gridColumn: index + 1 }}
       {...middleClickClose(() => closeTab(id, "middle"))}
     >
